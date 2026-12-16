@@ -1,6 +1,6 @@
 import { TIBIA } from '../bones/tibia.js';
 import { loftBone, sdfPart } from '../primitives.js';
-import { buildSpineNatural, spineNaturalLengthMm } from '../bones/spine.js';
+import { buildSpineNatural, spineNaturalLengthMm, SPINE_PROFILES } from '../bones/spine.js';
 import { VERTEBRA_NAMES, vertebraParams, vertebraBounds } from '../bones/vertebra.js';
 
 // Sekce v levém panelu a jejich posuvníky. Pravý panel se z těchto definic
@@ -114,14 +114,21 @@ export const library = [
   },
   {
     id: 'pater', name: 'Páteř (24 obratlů)', lengthCm: +(spineMm / 10).toFixed(1),
-    build: (lib) => buildSpineNatural(lib.lengthCm / 100 / spineMm).parts,
+    build: (lib) => {
+      const prof = SPINE_PROFILES[lib.profile] ?? SPINE_PROFILES.male;
+      return buildSpineNatural(lib.lengthCm / 100 / spineNaturalLengthMm(prof), prof).parts;
+    },
     info: (parts, lib) => {
       const n = (re) => parts.filter((p) => re.test(p.name)).length;
       return `Výška od horní plochy S1 po C1 ${mm(lib.lengthCm)} cm. ${n(/^Obratel_C/)} krčních, ${n(/^Obratel_Th/)} hrudních ` +
         `a ${n(/^Obratel_L/)} bederních obratlů, ${n(/^Plotenka/)} meziobratlových plotének, ` +
-        'dole kost křížová s kostrčí. Prohnutí do S: bederní lordóza 50°, hrudní kyfóza 35°, krční lordóza 18°.';
+        'dole kost křížová s kostrčí. ' + ((pr) => `Prohnutí do S: sklon kosti křížové ${pr.ss}°, bederní lordóza ${pr.ll}°, ` +
+        `hrudní kyfóza ${pr.tk}°, krční lordóza ${pr.cl}°.`)(SPINE_PROFILES[lib.profile] ?? SPINE_PROFILES.male);
     },
     props: [
+      { key: 'profile', label: 'Prohnutí podle postavy', type: 'select', store: 'lib', options: [
+        { value: 'male', label: 'Muž' }, { value: 'female', label: 'Žena' }, { value: 'child6', label: 'Dítě 6 let' },
+      ] },
       { key: 'lengthCm', label: 'Výška páteře (C1 až S1)', unit: 'cm', min: 30, max: 80, step: 0.1, store: 'lib' },
     ],
   },

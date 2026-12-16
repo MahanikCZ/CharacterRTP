@@ -6,6 +6,7 @@ import { vertebraParams, vertebraBounds, VERTEBRA_NAMES } from './vertebra.js';
  * meziobratlové ploténky, dole kost křížová s kostrčí. Páteř je prohnutá
  * do tvaru S jako u zdravého dospělého ve stoje:
  *
+ *   (hodnoty pro muže; žena a dítě viz SPINE_PROFILES)
  *   kost křížová  sklon horní plochy S1 asi 40° (sacral slope)
  *   bederní lordóza  L1–S1 asi 50°, dvě třetiny připadají na L4–S1
  *   hrudní kyfóza  Th1–Th12 asi 35°, vrchol kolem Th7
@@ -18,9 +19,22 @@ import { vertebraParams, vertebraBounds, VERTEBRA_NAMES } from './vertebra.js';
  * horní plochy S1, jako u člověka, který stojí rovně.
  */
 
-// Úhel (°) v ploténce nad daným obratlem, zdola nahoru. Kladný = předklon
-// (kyfóza), záporný = záklon (lordóza). Index = obratel pod ploténkou.
-const SACRAL_SLOPE = 40;
+/**
+ * Prohnutí podle postavy (°). Ženy mají ve studiích bederní lordózu a sklon
+ * kosti křížové o několik stupňů větší (např. 46,6° proti 40,4°, Sci Rep 2024,
+ * doi 10.1038/s41598-024-59840-8) a krční lordózu spíš menší. U dětí je
+ * pánevní incidence menší a s věkem roste (Mac-Thiong 2004, PMC2200687),
+ * křivky jsou mírnější a ještě se vyvíjejí.
+ */
+export const SPINE_PROFILES = {
+  male: { ss: 40, ll: 50, tk: 35, cl: 18 },
+  female: { ss: 44, ll: 56, tk: 36, cl: 14 },
+  child6: { ss: 37, ll: 46, tk: 32, cl: 12 },
+};
+
+// Úhel (°) v ploténce nad daným obratlem pro mužský profil, zdola nahoru.
+// Kladný = předklon (kyfóza), záporný = záklon (lordóza). Index = obratel pod
+// ploténkou. Pro jiný profil se úhly úseku poměrně přepočítají.
 const DISC_ANGLE = {
   S1: -16, // L5/S1
   23: -13, 22: -10, 21: -7, 20: -4, // L4/L5 … L1/L2  (bederní lordóza celkem 50°)
@@ -35,15 +49,20 @@ const DISC_ANGLE = {
  * Sestaví křivku páteře v mm (zdola od středu horní plochy S1).
  * Vrací prvky {type, i, y, z, rot} (střed a náklon) a polohu horní plochy C1.
  */
-function spineCurve() {
+function spineCurve(profile = SPINE_PROFILES.male) {
   const P = VERTEBRA_NAMES.map((_, i) => vertebraParams(i));
+  const M = SPINE_PROFILES.male;
+  // Poměr proti mužskému profilu pro bederní (S1–L1), hrudní a krční úsek.
+  const scale = (key) => (key === 'S1' || key >= 20 ? profile.ll / M.ll
+    : key >= 8 ? profile.tk / M.tk : key >= 2 ? profile.cl / M.cl : 1);
   const items = [];
-  let y = 0, z = 0, th = SACRAL_SLOPE;
+  let y = 0, z = 0, th = profile.ss;
   const step = (len) => { const r = (th * Math.PI) / 180; y += len * Math.cos(r); z += len * Math.sin(r); };
   for (let i = 23; i >= 0; i--) {
     const p = P[i];
     // Ploténka pod obratlem i (mezi C1 a C2 žádná není).
-    const ang = DISC_ANGLE[i === 23 ? 'S1' : i + 1] ?? 0;
+    const key = i === 23 ? 'S1' : i + 1;
+    const ang = (DISC_ANGLE[key] ?? 0) * scale(key);
     if (i > 0) {
       const q = P[Math.min(23, i + 1)];
       step(p.disc / 2);
@@ -68,8 +87,8 @@ function spineCurve() {
  * celá nepatrně zvětší nebo zmenší (f), aby přesně vyplnila místo.
  * z = předozadní poloha středu S1 a C1. Vrací díly a polohu Th7 (pro hrudník).
  */
-export function buildSpine({ top, l5 }, mm2m, z0 = 0) {
-  const { items, top: t } = spineCurve();
+export function buildSpine({ top, l5 }, mm2m, z0 = 0, profile = SPINE_PROFILES.male) {
+  const { items, top: t } = spineCurve(profile);
   // Natočení celé křivky, aby C1 stál svisle nad S1 (vyvážený stoj).
   const lean = Math.atan2(t.z, t.y);
   const cl = Math.cos(lean), sl = Math.sin(lean);
@@ -99,20 +118,20 @@ export function buildSpine({ top, l5 }, mm2m, z0 = 0) {
   const sac = { h: 100, w: 50, d: 18 };
   parts.push(sdfPart('Kost_krizova_a_kostrc', 'sacrum', [0, l5, z0], s, sac,
     { min: [-sac.w - 4, -sac.h - 28, -sac.d - 6], max: [sac.w + 4, 4, sac.h * 0.5 + sac.d + 6] },
-    ((SACRAL_SLOPE * Math.PI) / 180) - lean));
+    ((profile.ss * Math.PI) / 180) - lean));
   parts.th7 = th7;
   return parts;
 }
 
 /** Svislá výška páteře od S1 po horní okraj C1 v mm (s prohnutím). */
-export function spineNaturalLengthMm() {
-  const { top } = spineCurve();
+export function spineNaturalLengthMm(profile) {
+  const { top } = spineCurve(profile);
   return Math.hypot(top.y, top.z);
 }
 
 /** Páteř v přirozené velikosti pro knihovnu: S1 ve výšce 13 cm × měřítko. */
-export function buildSpineNatural(mm2m) {
+export function buildSpineNatural(mm2m, profile = SPINE_PROFILES.male) {
   const l5 = 0.125 * mm2m * 1000;
-  const parts = buildSpine({ top: l5 + spineNaturalLengthMm() * mm2m, l5 }, mm2m);
+  const parts = buildSpine({ top: l5 + spineNaturalLengthMm(profile) * mm2m, l5 }, mm2m, 0, profile);
   return { parts };
 }

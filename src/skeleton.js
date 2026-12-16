@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { box, cylinder, ellipsoid, sphere, loftBone } from './primitives.js';
 import { TIBIA } from './bones/tibia.js';
-import { buildSpine } from './bones/spine.js';
+import { buildSpine, SPINE_PROFILES } from './bones/spine.js';
 import { PRESETS, SHARED } from './anatomy.js';
 
 /**
@@ -44,7 +44,7 @@ export function buildSkeleton(presetId, pose, v, opts = {}) {
   // Obratle a ploténky (7 krčních, 12 hrudních, 5 bederních, kost křížová),
   // prohnuté do S. Kotvy: spodina lebky (horní okraj C1) a horní plocha S1.
   const mm2m = H / 1755; // tvar obratlů v mm je pro muže 175,5 cm
-  const spine = buildSpine({ top: spineY[0], l5: spineY[6] }, mm2m);
+  const spine = buildSpine({ top: spineY[0], l5: spineY[6] }, mm2m, 0, SPINE_PROFILES[presetId] ?? SPINE_PROFILES.male);
   parts.push(...spine);
 
   // ---------- Hlava (elipsoid) ----------

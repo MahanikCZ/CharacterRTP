@@ -17,7 +17,7 @@ const state = {
   selected: 'global', preset: 'male', pose: 'T', tibia: 'organic', values: {},
   // Nastavení retopologie a exportu (nemění se s presetem).
   // Knihovna procedurálních modelů (ikona knížky).
-  lib: { open: false, item: 'tibia', lengthCm: 42.3, thick: 1, side: 'L', rings: 'on', level: 12 },
+  lib: { open: false, item: 'tibia', lengthCm: 42.3, thick: 1, side: 'L', rings: 'on', level: 12, profile: 'male' },
   exp: { view: 'parts', wire: 'on', cellMm: 5, blendCm: 1, content: 'mesh', format: 'glb' },
 };
 function loadPreset(id) {
