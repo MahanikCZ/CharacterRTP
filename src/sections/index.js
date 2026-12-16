@@ -42,6 +42,10 @@ export const sections = [
   },
   {
     id: 'legs', name: 'Nohy', props: [
+      { key: 'tibia', label: 'Holenní kost', type: 'select', store: 'state', options: [
+        { value: 'organic', label: 'Organický tvar (procedurální)' },
+        { value: 'cylinder', label: 'Jednoduchý válec' },
+      ] },
       { key: 'hipHeight', label: 'Délka nohou (výška kyčle)', base: 'H' },
       { key: 'shinThighRatio', label: 'Poměr bérec / stehno', unit: '×', step: 0.01 },
       { key: 'foot', label: 'Chodidlo (délka)', base: 'H' },

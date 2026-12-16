@@ -1,3 +1,5 @@
+import { sectionAt, radiusAt, tMax } from './loft.js';
+
 /**
  * Vzdálenostní pole (SDF) těles postavy. Pro bod v prostoru vrací vzdálenost
  * k povrchu tělesa: záporná uvnitř, kladná venku, nula přesně na povrchu.
@@ -20,6 +22,10 @@ export function prepareShapes(shapes, blend) {
       p.sphere = s.r[0] === s.r[1] && s.r[1] === s.r[2];
       p.min = [0, 1, 2].map((i) => s.c[i] - s.r[i]);
       p.max = [0, 1, 2].map((i) => s.c[i] + s.r[i]);
+    } else if (s.t === 'loft') {
+      // Obálka je spočtená už ze sítě (s.min, s.max).
+      p.size = Math.min(...s.st.map((x) => Math.min(x.w, x.d))) * s.sc;
+      p.T = tMax(s.st);
     } else if (s.t === 'box') {
       p.size = Math.min(...s.h);
       const ext = [0, 1, 2].map((i) => s.ax.reduce((sum, a, k) => sum + Math.abs(a[i]) * s.h[k], 0));
@@ -53,6 +59,18 @@ export function shapeDistance(s, x, y, z) {
     const x2 = X * X, y2 = Y * Y * baba;
     const d = Math.max(X, Y) < 0 ? -Math.min(x2, y2) : (X > 0 ? x2 : 0) + (Y > 0 ? y2 : 0);
     return (Math.sign(d) * Math.sqrt(Math.abs(d))) / baba;
+  }
+  if (s.t === 'loft') {
+    // Organická kost: vzdálenost k průřezu v místě bodu a k horní/dolní ploše.
+    const vx = x - s.a[0], vy = y - s.a[1], vz = z - s.a[2];
+    const along = vx * s.ax[0] + vy * s.ax[1] + vz * s.ax[2];
+    const t = Math.min(s.T, Math.max(0, along / s.L));
+    const sec = sectionAt(s.st, t);
+    const qx = vx * s.lat[0] + vy * s.lat[1] + vz * s.lat[2] + sec.cx * s.sc;
+    const qz = vx * s.ant[0] + vy * s.ant[1] + vz * s.ant[2] - sec.cz * s.sc;
+    const d2 = Math.hypot(qx, qz) - radiusAt(sec, Math.atan2(qz, qx)) * s.sc;
+    const dAx = Math.max(-along, along - s.T * s.L);
+    return dAx > 0 && d2 > 0 ? Math.hypot(dAx, d2) : Math.max(d2, dAx);
   }
   // Natočený kvádr: převod do jeho lokálních os.
   const dx = x - s.c[0], dy = y - s.c[1], dz = z - s.c[2];

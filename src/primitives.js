@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { Mesh } from './mesh.js';
+import { sectionAt, radiusAt, tMax } from './loft.js';
 
 // Základní tělesa, ze kterých se skládá postava. Všechny rozměry v metrech.
 // Každé těleso má kromě sítě i matematický popis (mesh.shape), ze kterého
@@ -85,5 +86,67 @@ export function cylinder(name, a, b, r) {
   }
   const m = new Mesh({ name, vertices, faces, smooth: true });
   m.shape = { t: 'cyl', a: arr(A), b: arr(B), r };
+  return m;
+}
+
+/**
+ * Organická kost z průřezů (loft, viz loft.js) mezi body a (horní konec)
+ * a b (t = 1, dolní kloub). side = +1 levá / -1 pravá noha (kvůli tomu,
+ * kde je vnitřní strana). thick násobí šířku a hloubku kosti.
+ */
+export function loftBone(name, a, b, side, stations, thick = 1) {
+  const A = V(a), B = V(b);
+  const L = A.distanceTo(B);
+  const axis = B.clone().sub(A).normalize();
+  // Rámec průřezu: lat = ven od těla, ant = dopředu (kolmé na osu).
+  const ant = new THREE.Vector3(0, 0, 1).addScaledVector(axis, -axis.z).normalize();
+  const lat = new THREE.Vector3(side, 0, 0).addScaledVector(axis, -axis.x * side).normalize();
+  const k = L * thick;
+  const seg = 40;
+  const T = tMax(stations);
+  const ts = [];
+  for (let t = 0; t < T; t += 0.01) ts.push(t);
+  ts.push(T);
+
+  const point = (t, phi) => {
+    const s = sectionAt(stations, t);
+    const r = radiusAt(s, phi) * k;
+    return A.clone().addScaledVector(axis, t * L)
+      .addScaledVector(lat, r * Math.cos(phi) - s.cx * k)
+      .addScaledVector(ant, r * Math.sin(phi) + s.cz * k);
+  };
+  const center = (t) => {
+    const s = sectionAt(stations, t);
+    return A.clone().addScaledVector(axis, t * L).addScaledVector(lat, -s.cx * k).addScaledVector(ant, s.cz * k);
+  };
+
+  const vertices = [];
+  for (const t of ts) for (let j = 0; j < seg; j++) vertices.push(arr(point(t, (2 * Math.PI * j) / seg)));
+  const nr = ts.length;
+  // Podstavy mají vlastní kopie okrajových vrcholů (ostrá hrana, hladký bok).
+  const top0 = vertices.length; vertices.push(...vertices.slice(0, seg));
+  const bot0 = vertices.length; vertices.push(...vertices.slice((nr - 1) * seg, nr * seg));
+  const cTop = vertices.length; vertices.push(arr(center(0)));
+  const cBot = vertices.length; vertices.push(arr(center(T)));
+
+  // Směr obíhání ploch tak, aby normály mířily ven (levá a pravá noha jsou zrcadlové).
+  const flip = new THREE.Vector3().crossVectors(lat, ant).dot(axis) < 0;
+  const faces = [];
+  const add = (f) => faces.push(flip ? f.reverse() : f);
+  for (let i = 0; i < nr - 1; i++) {
+    for (let j = 0; j < seg; j++) {
+      const j1 = (j + 1) % seg;
+      add([i * seg + j, i * seg + j1, (i + 1) * seg + j1, (i + 1) * seg + j]);
+    }
+  }
+  for (let j = 0; j < seg; j++) {
+    const j1 = (j + 1) % seg;
+    add([cTop, top0 + j1, top0 + j]);
+    add([cBot, bot0 + j, bot0 + j1]);
+  }
+  const m = new Mesh({ name, vertices, faces, smooth: true });
+  const min = [0, 1, 2].map((i) => Math.min(...vertices.map((v) => v[i])));
+  const max = [0, 1, 2].map((i) => Math.max(...vertices.map((v) => v[i])));
+  m.shape = { t: 'loft', st: stations, a: arr(A), ax: arr(axis), lat: arr(lat), ant: arr(ant), L, sc: k, min, max };
   return m;
 }

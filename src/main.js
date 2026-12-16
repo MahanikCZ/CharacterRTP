@@ -11,7 +11,7 @@ import RemeshWorker from './remesh.worker.js?worker&inline';
 
 // ---------- Stav aplikace ----------
 const state = {
-  selected: 'global', preset: 'male', pose: 'T', values: {},
+  selected: 'global', preset: 'male', pose: 'T', tibia: 'organic', values: {},
   // Nastavení retopologie a exportu (nemění se s presetem).
   exp: { view: 'parts', wire: 'on', cellMm: 5, blendCm: 1, content: 'mesh', format: 'glb' },
 };
@@ -64,7 +64,7 @@ let version = 0; // zvyšuje se při každé změně postavy
 let remeshed = null; // { version, key, mesh } poslední spočtená síť
 
 function rebuild() {
-  currentParts = buildSkeleton(state.preset, state.pose, state.values);
+  currentParts = buildSkeleton(state.preset, state.pose, state.values, { tibia: state.tibia });
   version++;
   if (state.exp.view === 'mesh') requestRemesh();
   display();

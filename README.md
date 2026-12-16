@@ -13,6 +13,17 @@ glTF/GLB a OBJ:
   výšky zachová proporce. Meze posuvníků odpovídají realistickému rozmezí
   (asi 99 % lidí) podle dokumentu „Proporce lidské kostry pro editor“.
 
+### Procedurální kost (prototyp: holenní kost)
+
+Holenní kost už není válec, ale organický tvar složený z průřezů podél osy
+kosti (`src/loft.js`, data v `src/bones/tibia.js`). Každý průřez je elipsa
+upravená několika parametry: trojúhelníkovost dříku (ostrá hrana holeně),
+zářez mezi kondyly, drsnatina pod kolenem a vnitřní kotník. Rozměry jsou
+poměry k délce bérce, takže kost se natahuje s posuvníky délky nohou
+a tloušťku mění posuvník „Tloušťka kloubů a kostí“. Stejná data
+popisují i vzdálenostní pole, takže kost funguje v retopologii i exportu.
+V sekci Nohy jde přepnout zpět na jednoduchý válec.
+
 ### Retopologie a export
 
 Sekce **Retopologie a export** spojí všechny části kostry do jednoho
@@ -84,6 +95,8 @@ najdeš ji v `src-tauri\target\release\bundle\nsis`.
 | `src/anatomy.js` | Proporce a meze posuvníků pro presety Muž / Žena / Dítě |
 | `src/skeleton.js` | Sestavení kostry z kloubů, kostí a těles |
 | `src/primitives.js` | Základní tělesa: kvádr, koule, elipsoid, válec |
+| `src/loft.js` | Organický tvar z průřezů (loft) |
+| `src/bones/tibia.js` | Průřezy holenní kosti podle anatomických měr |
 | `src/sdf.js` | Vzdálenostní pole těles a jejich hladké spojení |
 | `src/remesh.js` | Retopologie: spojené tělo pokryté čtyřúhelníky |
 | `src/remesh.worker.js` | Spouští retopologii na pozadí |

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { box, cylinder, ellipsoid, sphere } from './primitives.js';
+import { box, cylinder, ellipsoid, sphere, loftBone } from './primitives.js';
+import { TIBIA } from './bones/tibia.js';
 import { PRESETS, SHARED } from './anatomy.js';
 
 /**
@@ -12,8 +13,9 @@ import { PRESETS, SHARED } from './anatomy.js';
  * @param presetId 'male' | 'female' | 'child6'
  * @param pose 'T' | 'A'
  * @param v hodnoty posuvníků (poměry k výšce, viz anatomy.js)
+ * @param opts { tibia: 'organic' | 'cylinder' } tvar holenní kosti
  */
-export function buildSkeleton(presetId, pose, v) {
+export function buildSkeleton(presetId, pose, v, opts = {}) {
   const P = PRESETS[presetId];
   const fx = P.fixed;
   const H = v.heightCm / 100;
@@ -143,7 +145,8 @@ export function buildSkeleton(presetId, pose, v) {
     ball(`Kycel_${side}`, hip, rH);
     bone(`Stehenni_kost_${side}`, hip, knee, 0.5 * (rH + rK) / 2);
     ball(`Koleno_${side}`, knee, rK);
-    bone(`Berec_${side}`, knee, ankle, 0.5 * (rK + rA) / 2);
+    if (opts.tibia === 'cylinder') bone(`Berec_${side}`, knee, ankle, 0.5 * (rK + rA) / 2);
+    else parts.push(loftBone(`Holenni_kost_${side}`, knee, ankle, s, TIBIA, js));
     ball(`Kotnik_${side}`, ankle, rA);
 
     // Chodidlo: nárt (kvádr) od paty ke kloubům prstů, pak 5 prstů.
