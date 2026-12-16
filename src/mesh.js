@@ -23,40 +23,34 @@ export class Mesh {
     for (const f of this.faces) {
       for (let i = 0; i < f.length; i++) {
         const a = f[i], b = f[(i + 1) % f.length];
-        const key = a < b ? `${a}_${b}` : `${b}_${a}`;
+        const key = a < b ? a * 1e6 + b : b * 1e6 + a;
         if (!seen.has(key)) seen.set(key, [a, b]);
       }
     }
     return [...seen.values()];
   }
 
-  /** Normála plochy. */
+  /** Normála plochy (Newellova metoda: funguje pro trojúhelníky i čtyřúhelníky). */
   faceNormal(f) {
-    const v = (i) => new THREE.Vector3(...this.vertices[f[i]]);
-    const n = new THREE.Vector3();
-    // Newellova metoda: funguje pro trojúhelníky i čtyřúhelníky.
+    let x = 0, y = 0, z = 0;
     for (let i = 0; i < f.length; i++) {
-      const a = v(i), b = v((i + 1) % f.length);
-      n.x += (a.y - b.y) * (a.z + b.z);
-      n.y += (a.z - b.z) * (a.x + b.x);
-      n.z += (a.x - b.x) * (a.y + b.y);
+      const a = this.vertices[f[i]], b = this.vertices[f[(i + 1) % f.length]];
+      x += (a[1] - b[1]) * (a[2] + b[2]);
+      y += (a[2] - b[2]) * (a[0] + b[0]);
+      z += (a[0] - b[0]) * (a[1] + b[1]);
     }
-    return n.normalize();
+    const l = Math.hypot(x, y, z) || 1;
+    return [x / l, y / l, z / l];
   }
 
   /** Hladké normály ve vrcholech (průměr normál okolních ploch). */
   vertexNormals() {
-    const ns = this.vertices.map(() => new THREE.Vector3());
+    const ns = this.vertices.map(() => [0, 0, 0]);
     for (const f of this.faces) {
       const n = this.faceNormal(f);
-      for (const i of f) ns[i].add(n);
+      for (const i of f) { ns[i][0] += n[0]; ns[i][1] += n[1]; ns[i][2] += n[2]; }
     }
-    return ns.map((n) => n.normalize());
-  }
-
-  /** Zvětšení/zmenšení všech vrcholů od počátku souřadnic. */
-  scaled(s) {
-    return new Mesh({ ...this, vertices: this.vertices.map((p) => p.map((c) => c * s)) });
+    return ns.map(([x, y, z]) => { const l = Math.hypot(x, y, z) || 1; return [x / l, y / l, z / l]; });
   }
 
   /** Převod na trojúhelníkovou geometrii pro Three.js (náhled i export glTF). */
@@ -68,8 +62,7 @@ export class Mesh {
       for (let i = 1; i < f.length - 1; i++) {
         for (const k of [f[0], f[i], f[i + 1]]) {
           pos.push(...this.vertices[k]);
-          const n = vn ? vn[k] : fn;
-          nrm.push(n.x, n.y, n.z);
+          nrm.push(...(vn ? vn[k] : fn));
         }
       }
     }

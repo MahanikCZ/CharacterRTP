@@ -1,13 +1,17 @@
 # Character RTP
 
 Desktopová aplikace pro Windows na tvorbu herních postav (Tauri + Three.js).
-Teď obsahuje prototyp se třemi sekcemi a export do glTF/GLB a OBJ:
+Teď obsahuje zjednodušenou kostru postavy složenou z primitiv a export do
+glTF/GLB a OBJ:
 
-- **Celkové**: Velikost zvětší celý model rovnoměrně ve všech osách.
-- **Kvádr**: Délka (Z), Šířka (X), Hloubka neboli výška (Y).
-- **Koule**: vždy přesně přiléhá k vybrané boční ploše kvádru, výchozí výška
-  jejího středu je 3/4 výšky kvádru. Nastavuje se Průměr a posun nahoru/dolů
-  a do strany (bod dotyku nikdy neopustí plochu).
+- **Hlava** elipsoid, **hrudní koš** a **pánev** kvádry, **ňadra** koule (jen žena).
+- **Páteř** 6 obratlů (válce) a 7 spojů (koule), **klíční kosti** válce.
+- **Klouby** (ramena, lokty, zápěstí, kyčle, kolena, kotníky, klouby prstů) koule,
+  **dlouhé kosti** a **články prstů** válce, **dlaň** a **nárt** ploché kvádry.
+- Presety **Muž / Žena / Dítě 6 let**, posuvník **výšky v cm**, přepínač **T-pose / A-pose**.
+- Posuvníky ukazují centimetry, uvnitř se ukládají jako poměry k výšce, takže změna
+  výšky zachová proporce. Meze posuvníků odpovídají realistickému rozmezí
+  (asi 99 % lidí) podle dokumentu „Proporce lidské kostry pro editor“.
 
 ## Nejjednodušší cesta: stáhnout hotovou instalačku
 
@@ -47,16 +51,18 @@ najdeš ji v `src-tauri\target\release\bundle\nsis`.
 - Vpravo posuvníky a číselná pole. Model se mění okamžitě.
 - Menu **Soubor → Exportovat**: GLB, glTF nebo OBJ.
   Jednotky jsou metry, osa Y míří nahoru (standard glTF, Godot i Blender).
-  Kvádr a koule jsou v exportu samostatné objekty („Kvadr“, „Koule“).
+  Každá část je v exportu samostatný objekt s názvem (např. `Loket_L`,
+  `Pater_obratel_hrudni_1`); `_L` je levá strana postavy, `_R` pravá.
+  Postava stojí na zemi (Y = 0) a dívá se ve směru +Z.
 
 ## Struktura projektu
 
 | Soubor | Co dělá |
 |---|---|
-| `src/sections/global.js` | Sekce „Celkové“: velikost celého modelu |
-| `src/sections/box.js` | Sekce „Kvádr“: vlastnosti a výpočet sítě |
-| `src/sections/sphere.js` | Sekce „Koule“: přilehlá koule na ploše kvádru |
-| `src/sections/index.js` | Seznam sekcí a sestavení celého modelu |
+| `src/anatomy.js` | Proporce a meze posuvníků pro presety Muž / Žena / Dítě |
+| `src/skeleton.js` | Sestavení kostry z kloubů, kostí a těles |
+| `src/primitives.js` | Základní tělesa: kvádr, koule, elipsoid, válec |
+| `src/sections/index.js` | Sekce v levém panelu a jejich posuvníky |
 | `src/mesh.js` | Síť (vrcholy, hrany, plochy) a převod pro Three.js |
 | `src/export.js` | Export GLB, glTF a OBJ |
 | `src/main.js` | Okno: 3D náhled, panely, menu |

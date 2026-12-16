@@ -1,0 +1,81 @@
+import * as THREE from 'three';
+import { Mesh } from './mesh.js';
+
+// Základní tělesa, ze kterých se skládá postava. Všechny rozměry v metrech.
+const V = (p) => (p instanceof THREE.Vector3 ? p : new THREE.Vector3(...p));
+const arr = (v) => [v.x, v.y, v.z];
+
+/**
+ * Kvádr se středem `center`, osami `axes` (3 jednotkové vektory, pravotočivé)
+ * a polovičními rozměry `half` podél těchto os.
+ */
+export function box(name, center, half, axes = [[1, 0, 0], [0, 1, 0], [0, 0, 1]]) {
+  const c = V(center), [u, v, w] = axes.map(V);
+  const vertices = [];
+  for (let i = 0; i < 8; i++) {
+    const p = c.clone()
+      .addScaledVector(u, i & 1 ? half[0] : -half[0])
+      .addScaledVector(v, i & 2 ? half[1] : -half[1])
+      .addScaledVector(w, i & 4 ? half[2] : -half[2]);
+    vertices.push(arr(p));
+  }
+  const faces = [[5, 1, 3, 7], [0, 4, 6, 2], [2, 6, 7, 3], [0, 1, 5, 4], [4, 5, 7, 6], [1, 0, 2, 3]];
+  return new Mesh({ name, vertices, faces });
+}
+
+/** Elipsoid (koule s různými poloměry v osách X, Y, Z). */
+export function ellipsoid(name, center, radii, segments = 24) {
+  const [cx, cy, cz] = arr(V(center)), [rx, ry, rz] = radii;
+  const rings = Math.max(4, segments / 2);
+  const vertices = [[cx, cy + ry, cz]];
+  for (let i = 1; i < rings; i++) {
+    const phi = (Math.PI * i) / rings;
+    for (let j = 0; j < segments; j++) {
+      const th = (2 * Math.PI * j) / segments;
+      vertices.push([cx + rx * Math.sin(phi) * Math.cos(th), cy + ry * Math.cos(phi), cz - rz * Math.sin(phi) * Math.sin(th)]);
+    }
+  }
+  const bottom = vertices.length;
+  vertices.push([cx, cy - ry, cz]);
+  const at = (ring, seg) => 1 + (ring - 1) * segments + (seg % segments);
+  const faces = [];
+  for (let j = 0; j < segments; j++) {
+    faces.push([0, at(1, j), at(1, j + 1)]);
+    for (let i = 1; i < rings - 1; i++) faces.push([at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1)]);
+    faces.push([at(rings - 1, j), bottom, at(rings - 1, j + 1)]);
+  }
+  return new Mesh({ name, vertices, faces, smooth: true });
+}
+
+/** Koule. Malé koule mají méně ploch, aby model nebyl zbytečně těžký. */
+export function sphere(name, center, r) {
+  return ellipsoid(name, center, [r, r, r], r > 0.03 ? 24 : r > 0.012 ? 16 : 12);
+}
+
+/** Válec mezi body a a b s poloměrem r (boky hladké, podstavy ploché). */
+export function cylinder(name, a, b, r) {
+  const A = V(a), B = V(b);
+  const d = B.clone().sub(A).normalize();
+  // Dva kolmé vektory k ose válce (e1 × e2 = d).
+  const helper = Math.abs(d.y) < 0.9 ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(1, 0, 0);
+  const e1 = new THREE.Vector3().crossVectors(helper, d).normalize();
+  const e2 = new THREE.Vector3().crossVectors(d, e1);
+  const seg = r > 0.02 ? 20 : r > 0.008 ? 14 : 10;
+  const ring = (P) => Array.from({ length: seg }, (_, j) => {
+    const t = (2 * Math.PI * j) / seg;
+    return arr(P.clone().addScaledVector(e1, r * Math.cos(t)).addScaledVector(e2, r * Math.sin(t)));
+  });
+  const ra = ring(A), rb = ring(B);
+  // Boky: 0..seg-1 dole, seg..2seg-1 nahoře. Podstavy mají vlastní kopie vrcholů,
+  // aby zůstaly ploché, zatímco boky jsou hladké.
+  const vertices = [...ra, ...rb, ...ra, ...rb, arr(A), arr(B)];
+  const ca = 4 * seg, cb = 4 * seg + 1;
+  const faces = [];
+  for (let j = 0; j < seg; j++) {
+    const k = (j + 1) % seg;
+    faces.push([j, k, seg + k, seg + j]);
+    faces.push([ca, 2 * seg + k, 2 * seg + j]);
+    faces.push([cb, 3 * seg + j, 3 * seg + k]);
+  }
+  return new Mesh({ name, vertices, faces, smooth: true });
+}

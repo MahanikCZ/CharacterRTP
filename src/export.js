@@ -3,7 +3,7 @@ import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
 
 /**
  * Připraví čistou scénu jen s částmi postavy (bez mřížky, os a hran).
- * Každá část (Kvadr, Koule, …) je samostatný objekt, v Godotu i Blenderu
+ * Každá část (Hlava, Panev, Loket_L, …) je samostatný objekt, v Godotu i Blenderu
  * se zobrazí jako samostatný uzel. Jednotky: 1 = 1 metr, osa Y nahoru.
  */
 function exportScene(parts, name) {
@@ -43,12 +43,12 @@ export function toOBJ(parts) {
     lines.push(`o ${m.name}`);
     lines.push(...m.vertices.map((v) => `v ${v.map(r).join(' ')}`));
     if (m.smooth) {
-      lines.push(...m.vertexNormals().map((n) => `vn ${r(n.x)} ${r(n.y)} ${r(n.z)}`));
+      lines.push(...m.vertexNormals().map((n) => `vn ${n.map(r).join(' ')}`));
       lines.push('s 1');
       lines.push(...m.faces.map((f) => `f ${f.map((i) => `${i + 1 + vOffset}//${i + 1 + nOffset}`).join(' ')}`));
       nOffset += m.vertices.length;
     } else {
-      lines.push(...m.faces.map((f) => { const n = m.faceNormal(f); return `vn ${r(n.x)} ${r(n.y)} ${r(n.z)}`; }));
+      lines.push(...m.faces.map((f) => `vn ${m.faceNormal(f).map(r).join(' ')}`));
       lines.push('s off');
       lines.push(...m.faces.map((f, k) => `f ${f.map((i) => `${i + 1 + vOffset}//${k + 1 + nOffset}`).join(' ')}`));
       nOffset += m.faces.length;

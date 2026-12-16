@@ -6,7 +6,7 @@
   --muted: #9aa0ad;
   --accent: #4fa3ff;
   --left-w: 220px;
-  --right-w: 300px;
+  --right-w: 330px;
   font: 14px/1.4 "Segoe UI", system-ui, sans-serif;
   color-scheme: dark;
 }
@@ -66,7 +66,7 @@ button { font: inherit; color: inherit; }
 .prop { margin-bottom: 16px; }
 .prop label { display: flex; justify-content: space-between; margin-bottom: 4px; }
 .prop .unit { color: var(--muted); }
-.prop .row { display: grid; grid-template-columns: minmax(0, 1fr) 74px; gap: 8px; align-items: center; }
+.prop .row { display: grid; grid-template-columns: minmax(0, 1fr) 80px; gap: 8px; align-items: center; }
 .prop input[type=range] { width: 100%; accent-color: var(--accent); }
 .prop input[type=number] {
   width: 100%; padding: 4px 6px; background: var(--bg); color: var(--ink);
