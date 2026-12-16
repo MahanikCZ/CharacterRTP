@@ -10,8 +10,9 @@ import * as THREE from 'three';
  * smooth = true:  hladké stínování (normály se průměrují, např. koule)
  */
 export class Mesh {
-  constructor({ name = 'Cast', vertices = [], faces = [], smooth = false } = {}) {
+  constructor({ name = 'Cast', vertices = [], faces = [], smooth = false, normals = null } = {}) {
     this.name = name;
+    this.normals = normals; // volitelně hotové normály ve vrcholech (např. z retopologie)
     this.vertices = vertices; // [[x, y, z], ...]
     this.faces = faces;       // [[i0, i1, i2, (i3)], ...]
     this.smooth = smooth;
@@ -45,6 +46,7 @@ export class Mesh {
 
   /** Hladké normály ve vrcholech (průměr normál okolních ploch). */
   vertexNormals() {
+    if (this.normals) return this.normals;
     const ns = this.vertices.map(() => [0, 0, 0]);
     for (const f of this.faces) {
       const n = this.faceNormal(f);
@@ -55,6 +57,18 @@ export class Mesh {
 
   /** Převod na trojúhelníkovou geometrii pro Three.js (náhled i export glTF). */
   toBufferGeometry() {
+    // Hladká síť: vrcholy se sdílí mezi plochami (indexovaná geometrie, menší soubor).
+    if (this.smooth) {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(this.vertices.flat(), 3));
+      g.setAttribute('normal', new THREE.Float32BufferAttribute(this.vertexNormals().flat(), 3));
+      const idx = [];
+      for (const f of this.faces) for (let i = 1; i < f.length - 1; i++) idx.push(f[0], f[i], f[i + 1]);
+      g.setIndex(idx);
+      g.computeBoundingBox();
+      g.computeBoundingSphere();
+      return g;
+    }
     const pos = [], nrm = [];
     const vn = this.smooth ? this.vertexNormals() : null;
     for (const f of this.faces) {
@@ -69,6 +83,7 @@ export class Mesh {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3));
+    g.setIndex([...Array(pos.length / 3).keys()]); // aby šla spojit s hladkými částmi
     g.computeBoundingBox();
     g.computeBoundingSphere();
     return g;

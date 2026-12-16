@@ -6,8 +6,8 @@
 export const sections = [
   {
     id: 'global', name: 'Celkové', props: [
-      { key: 'preset', label: 'Postava', type: 'select', options: 'presets' },
-      { key: 'pose', label: 'Postoj', type: 'select', options: [{ value: 'T', label: 'T-pose (paže vodorovně)' }, { value: 'A', label: 'A-pose (paže 45° dolů)' }] },
+      { key: 'preset', label: 'Postava', type: 'select', store: 'state', options: 'presets' },
+      { key: 'pose', label: 'Postoj', type: 'select', store: 'state', options: [{ value: 'T', label: 'T-pose (paže vodorovně)' }, { value: 'A', label: 'A-pose (paže 45° dolů)' }] },
       { key: 'heightCm', label: 'Výška postavy', unit: 'cm', step: 0.1 },
       { key: 'jointScale', label: 'Tloušťka kloubů a kostí', unit: '×', step: 0.01 },
     ],
@@ -46,6 +46,31 @@ export const sections = [
       { key: 'shinThighRatio', label: 'Poměr bérec / stehno', unit: '×', step: 0.01 },
       { key: 'foot', label: 'Chodidlo (délka)', base: 'H' },
       { key: 'bigToe', label: 'Délka prstů (palec nohy)', base: 'CH' },
+    ],
+  },
+  {
+    id: 'export', name: 'Retopologie a export', props: [
+      { key: 'view', label: 'Zobrazit v náhledu', type: 'select', store: 'exp', options: [
+        { value: 'parts', label: 'Kostra z primitiv' },
+        { value: 'mesh', label: 'Spojené tělo (síť čtyřúhelníků)' },
+      ] },
+      { key: 'wire', label: 'Čtyřúhelníky v náhledu', type: 'select', store: 'exp', options: [
+        { value: 'on', label: 'Zobrazit hrany sítě' },
+        { value: 'off', label: 'Skrýt hrany sítě' },
+      ] },
+      { key: 'cellMm', label: 'Velikost čtyřúhelníku (menší = hustší síť)', unit: 'mm', min: 2, max: 15, step: 0.5, store: 'exp' },
+      { key: 'blendCm', label: 'Zaoblení spojů v kloubech', unit: 'cm', min: 0, max: 3, step: 0.1, store: 'exp' },
+      { type: 'info', id: 'remesh-info' },
+      { key: 'content', label: 'Co exportovat', type: 'select', store: 'exp', options: [
+        { value: 'mesh', label: 'Spojené tělo (síť čtyřúhelníků)' },
+        { value: 'parts', label: 'Jednotlivé části kostry' },
+      ] },
+      { key: 'format', label: 'Formát', type: 'select', store: 'exp', options: [
+        { value: 'glb', label: 'GLB (glTF binární) – Godot, Unity, Unreal' },
+        { value: 'gltf', label: 'glTF (textový)' },
+        { value: 'obj', label: 'OBJ (zachová čtyřúhelníky)' },
+      ] },
+      { type: 'button', label: 'Exportovat', action: 'export' },
     ],
   },
 ];

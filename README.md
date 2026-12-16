@@ -13,6 +13,28 @@ glTF/GLB a OBJ:
   výšky zachová proporce. Meze posuvníků odpovídají realistickému rozmezí
   (asi 99 % lidí) podle dokumentu „Proporce lidské kostry pro editor“.
 
+### Retopologie a export
+
+Sekce **Retopologie a export** spojí všechny části kostry do jednoho
+uzavřeného těla a pokryje ho sítí ze samých čtyřúhelníků (quadů):
+
+1. Každé těleso je popsané vzdálenostním polem (`src/sdf.js`). Pole se spojí
+   hladkým sjednocením, takže v kloubech vzniknou plynulé přechody
+   (posuvník **Zaoblení spojů**). Proporce se nemění: zaoblení jen vyplní
+   kouty mezi tělesy a u malých těles (prsty) je automaticky menší.
+2. Povrch se vytáhne metodou Surface Nets (`src/remesh.js`): každá hrana
+   mřížky, kterou protíná povrch, dá jeden čtyřúhelník. Hustotu řídí
+   posuvník **Velikost čtyřúhelníku**.
+3. Síť se vyhladí (rovnoměrnější čtyřúhelníky) a vrcholy se přitáhnou zpět
+   na povrch. Výpočet běží na pozadí, aplikace nezamrzá.
+
+Export: **spojené tělo** nebo **jednotlivé části**, ve formátu GLB, glTF nebo OBJ.
+OBJ uloží přímo čtyřúhelníky. glTF/GLB umí ukládat jen trojúhelníky, každý
+čtyřúhelník se v něm uloží jako dva (Blender je umí při importu spojit zpět).
+
+Omezení: čtyřúhelníky sledují pravidelnou mřížku, ne tvar těla (jako
+u Quad Remesheru). Jako další krok je v plánu síť zarovnaná podle tvaru.
+
 ## Nejjednodušší cesta: stáhnout hotovou instalačku
 
 Po každé změně v repozitáři GitHub sám sestaví instalačku pro Windows.
@@ -62,6 +84,9 @@ najdeš ji v `src-tauri\target\release\bundle\nsis`.
 | `src/anatomy.js` | Proporce a meze posuvníků pro presety Muž / Žena / Dítě |
 | `src/skeleton.js` | Sestavení kostry z kloubů, kostí a těles |
 | `src/primitives.js` | Základní tělesa: kvádr, koule, elipsoid, válec |
+| `src/sdf.js` | Vzdálenostní pole těles a jejich hladké spojení |
+| `src/remesh.js` | Retopologie: spojené tělo pokryté čtyřúhelníky |
+| `src/remesh.worker.js` | Spouští retopologii na pozadí |
 | `src/sections/index.js` | Sekce v levém panelu a jejich posuvníky |
 | `src/mesh.js` | Síť (vrcholy, hrany, plochy) a převod pro Three.js |
 | `src/export.js` | Export GLB, glTF a OBJ |

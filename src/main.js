@@ -6,9 +6,15 @@ import { PRESETS, rangeFor } from './anatomy.js';
 import { buildSkeleton } from './skeleton.js';
 import { toGLB, toGLTF, toOBJ } from './export.js';
 import { saveFile } from './save.js';
+import { Mesh } from './mesh.js';
+import RemeshWorker from './remesh.worker.js?worker&inline';
 
 // ---------- Stav aplikace ----------
-const state = { selected: 'global', preset: 'male', pose: 'T', values: {} };
+const state = {
+  selected: 'global', preset: 'male', pose: 'T', values: {},
+  // Nastavení retopologie a exportu (nemění se s presetem).
+  exp: { view: 'parts', wire: 'on', cellMm: 5, blendCm: 1, content: 'mesh', format: 'glb' },
+};
 function loadPreset(id) {
   state.preset = id;
   state.values = { ...PRESETS[id].values };
@@ -46,29 +52,124 @@ const material = new THREE.MeshStandardMaterial({
   color: 0xc9ced8, roughness: 0.55, metalness: 0, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1,
 });
 const view = new THREE.Mesh(new THREE.BufferGeometry(), material);
-const edges = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0x1a1c20 }));
+const edgeMaterial = new THREE.LineBasicMaterial({ color: 0x1a1c20 });
+// Hrany sítě: jemné, aby z dálky nezačernily celé tělo.
+const wireMaterial = new THREE.LineBasicMaterial({ color: 0x3a3f4a, transparent: true, opacity: 0.25, depthWrite: false });
+const edges = new THREE.LineSegments(new THREE.BufferGeometry(), edgeMaterial);
 scene.add(view, edges);
 const bounds = new THREE.Box3();
 
 let currentParts = [];
+let version = 0; // zvyšuje se při každé změně postavy
+let remeshed = null; // { version, key, mesh } poslední spočtená síť
+
 function rebuild() {
   currentParts = buildSkeleton(state.preset, state.pose, state.values);
-  // V náhledu spojíme všechny části do jedné geometrie (rychlejší kreslení).
+  version++;
+  if (state.exp.view === 'mesh') requestRemesh();
+  display();
+}
+
+/** Překreslí náhled: kostru z primitiv, nebo spojené tělo (síť čtyřúhelníků). */
+function display() {
+  const showMesh = state.exp.view === 'mesh' && remeshed;
+  const parts = showMesh ? [remeshed.mesh] : currentParts;
   view.geometry.dispose();
   edges.geometry.dispose();
-  view.geometry = mergeGeometries(currentParts.map((p) => p.toBufferGeometry()));
-  const boxes = currentParts.filter((p) => !p.smooth).map((p) => p.toEdgesGeometry());
-  edges.geometry = boxes.length ? mergeGeometries(boxes) : new THREE.BufferGeometry();
+  view.geometry = mergeGeometries(parts.map((p) => p.toBufferGeometry()));
+  // Hrany: u kostry jen u kvádrů, u sítě všechny (aby byly vidět čtyřúhelníky).
+  const lined = showMesh ? (state.exp.wire === 'on' ? parts : []) : parts.filter((p) => !p.smooth);
+  edges.geometry = lined.length ? mergeGeometries(lined.map((p) => p.toEdgesGeometry())) : new THREE.BufferGeometry();
+  edges.material = showMesh ? wireMaterial : edgeMaterial;
   view.geometry.computeBoundingBox();
   bounds.copy(view.geometry.boundingBox);
   grid.position.y = bounds.min.y - 0.001;
 
   const size = bounds.getSize(new THREE.Vector3());
   const cm = (m) => (m * 100).toLocaleString('cs-CZ', { maximumFractionDigits: 1 });
-  const verts = currentParts.reduce((n, p) => n + p.vertices.length, 0);
+  const num = (x) => x.toLocaleString('cs-CZ');
+  const what = showMesh
+    ? `síť: ${num(remeshed.mesh.faces.length)} čtyřúhelníků, ${num(remeshed.mesh.vertices.length)} vrcholů`
+    : `${currentParts.length} částí, ${num(currentParts.reduce((n, p) => n + p.vertices.length, 0))} vrcholů`;
   document.getElementById('dims').textContent =
-    `${PRESETS[state.preset].label} · výška ${cm(size.y)} cm · šířka ${cm(size.x)} cm  |  ` +
-    `${currentParts.length} částí, ${verts.toLocaleString('cs-CZ')} vrcholů`;
+    `${PRESETS[state.preset].label} · výška ${cm(size.y)} cm · šířka ${cm(size.x)} cm  |  ${what}`;
+}
+
+// ---------- Retopologie (běží na pozadí ve Web Workeru) ----------
+let worker = null;
+let job = null; // probíhající výpočet { id, version, key, resolve, reject }
+let pending = null; // čekající požadavek, spustí se po dokončení
+let jobId = 0;
+let debounce = null;
+const remeshKey = () => `${state.exp.cellMm}|${state.exp.blendCm}`;
+const isFresh = () => remeshed && remeshed.version === version && remeshed.key === remeshKey();
+
+function setInfo(text) {
+  const el = document.getElementById('remesh-info');
+  if (el) el.textContent = text;
+}
+function infoText() {
+  if (job) return 'Počítám síť…';
+  if (!remeshed) return 'Síť zatím není spočtená. Zobraz „Spojené tělo“, nebo rovnou exportuj.';
+  const m = remeshed.mesh;
+  return `${isFresh() ? 'Síť je aktuální' : 'Síť je zastaralá, přepočítá se'}: ${m.faces.length.toLocaleString('cs-CZ')} čtyřúhelníků, ` +
+    `${m.vertices.length.toLocaleString('cs-CZ')} vrcholů (výpočet ${(remeshed.ms / 1000).toLocaleString('cs-CZ', { maximumFractionDigits: 1 })} s).`;
+}
+
+/** Spočítá síť pro aktuální postavu. Vrací Promise s výsledkem. */
+function computeRemesh() {
+  if (isFresh()) return Promise.resolve(remeshed);
+  if (job && job.version === version && job.key === remeshKey()) return job.promise;
+  return new Promise((resolve, reject) => {
+    pending = { resolve, reject };
+    startNext();
+  });
+}
+function startNext() {
+  if (job || !pending) return;
+  worker ??= new RemeshWorker();
+  const { resolve, reject } = pending;
+  pending = null;
+  const id = ++jobId, t0 = performance.now();
+  job = { id, version, key: remeshKey() };
+  job.promise = new Promise((res, rej) => { job.res = res; job.rej = rej; });
+  job.promise.then(resolve, reject);
+  const H = state.values.heightCm / 100;
+  setInfo('Počítám síť…');
+  worker.onmessage = (e) => {
+    const d = e.data;
+    if (d.id !== id) return;
+    if (d.type === 'progress') { say(`${d.text}… ${Math.round(d.p * 100)} %`); return; }
+    const finished = job;
+    job = null;
+    if (d.type === 'error') { say(`Retopologie selhala: ${d.message}`); finished.rej(new Error(d.message)); startNext(); return; }
+    const vertices = [], normals = [], faces = [];
+    for (let i = 0; i < d.positions.length; i += 3) {
+      vertices.push([d.positions[i], d.positions[i + 1], d.positions[i + 2]]);
+      normals.push([d.normals[i], d.normals[i + 1], d.normals[i + 2]]);
+    }
+    for (let i = 0; i < d.quads.length; i += 4) faces.push([d.quads[i], d.quads[i + 1], d.quads[i + 2], d.quads[i + 3]]);
+    remeshed = {
+      version: finished.version, key: finished.key, ms: performance.now() - t0,
+      mesh: new Mesh({ name: 'Postava', vertices, faces, smooth: true, normals }),
+    };
+    say('Síť je hotová');
+    setInfo(infoText());
+    if (state.exp.view === 'mesh') display();
+    finished.res(remeshed);
+    if (!isFresh() && state.exp.view === 'mesh') requestRemesh();
+    startNext();
+  };
+  // Postava se posílá jen jako popis těles; hustota a zaoblení v metrech.
+  worker.postMessage({
+    id, shapes: currentParts.map((p) => p.shape),
+    opts: { cell: state.exp.cellMm / 1000, blend: (state.exp.blendCm / 100) * (H / 1.755) },
+  });
+}
+/** Přepočet sítě po změně (s krátkou prodlevou, aby se nepočítalo při každém pohybu posuvníku). */
+function requestRemesh() {
+  clearTimeout(debounce);
+  debounce = setTimeout(() => computeRemesh().catch(() => {}), 350);
 }
 
 function resize() {
@@ -125,6 +226,21 @@ function renderProps() {
     const wrap = document.createElement('div');
     wrap.className = 'prop';
     panel.append(wrap);
+    const store = p.store === 'state' ? state : p.store === 'exp' ? state.exp : state.values;
+
+    if (p.type === 'info') {
+      wrap.className = 'prop info';
+      wrap.id = p.id;
+      wrap.textContent = infoText();
+      continue;
+    }
+    if (p.type === 'button') {
+      wrap.innerHTML = '<button class="action"></button>';
+      const b = wrap.querySelector('button');
+      b.textContent = p.label;
+      b.addEventListener('click', () => runExport(state.exp.format));
+      continue;
+    }
 
     if (p.type === 'select') {
       wrap.innerHTML = '<label><span></span></label><select></select>';
@@ -135,9 +251,14 @@ function renderProps() {
         ? Object.entries(PRESETS).map(([value, pr]) => ({ value, label: pr.label }))
         : p.options;
       for (const o of options) sel.append(new Option(o.label, o.value));
-      sel.value = state[p.key];
+      sel.value = store[p.key];
       sel.addEventListener('change', () => {
-        if (p.key === 'preset') { loadPreset(sel.value); renderProps(); } else state[p.key] = sel.value;
+        if (p.key === 'preset') { loadPreset(sel.value); renderProps(); } else store[p.key] = sel.value;
+        if (p.store === 'exp') {
+          if (p.key === 'view' && sel.value === 'mesh') computeRemesh().catch(() => {});
+          if (p.key === 'view' || p.key === 'wire') display();
+          return;
+        }
         rebuild();
         if (p.key === 'preset') frameModel();
       });
@@ -160,27 +281,29 @@ function renderProps() {
     const toShown = (ratio) => (p.base ? ratio * baseCm(p.base) : ratio);
     const fromShown = (shown) => (p.base ? shown / baseCm(p.base) : shown);
 
+    const limits = () => (p.min !== undefined ? [p.min, p.max] : rangeFor(state.preset, p.key));
     const sync = (except) => {
-      const [lo, hi] = rangeFor(state.preset, p.key).map(toShown);
+      const [lo, hi] = limits().map(toShown);
       for (const el of [range, num]) Object.assign(el, { min: lo.toFixed(decimals), max: hi.toFixed(decimals), step });
-      const shown = toShown(state.values[p.key]).toFixed(decimals);
+      const shown = toShown(store[p.key]).toFixed(decimals);
       if (except !== range) range.value = shown;
       if (except !== num) num.value = shown;
-      hint.textContent = p.base === 'H' ? `${(state.values[p.key] * 100).toFixed(1)} % výšky` : '';
+      hint.textContent = p.base === 'H' ? `${(store[p.key] * 100).toFixed(1)} % výšky` : '';
     };
     syncers.push(sync);
 
     const apply = (shown, from) => {
-      const [lo, hi] = rangeFor(state.preset, p.key);
+      const [lo, hi] = limits();
       const ratio = Math.min(hi, Math.max(lo, fromShown(Number(shown))));
       if (!Number.isFinite(ratio)) return;
-      state.values[p.key] = ratio;
+      store[p.key] = ratio;
       for (const s of syncers) s(s === sync ? from : undefined);
+      if (p.store === 'exp') { setInfo(infoText()); if (state.exp.view === 'mesh') requestRemesh(); return; }
       rebuild();
     };
     range.addEventListener('input', () => apply(range.value, range));
     num.addEventListener('input', () => { if (num.value !== '') apply(num.value, num); });
-    num.addEventListener('change', () => apply(num.value === '' ? toShown(PRESETS[state.preset].values[p.key]) : num.value, null));
+    num.addEventListener('change', () => apply(num.value === '' ? toShown(store[p.key]) : num.value, null));
     sync();
   }
 }
@@ -195,10 +318,29 @@ menuBtn.addEventListener('click', (e) => { e.stopPropagation(); setMenu(menuList
 document.addEventListener('click', () => setMenu(false));
 
 const exporters = {
-  'export-glb': { fn: toGLB, ext: 'glb', label: 'glTF binární' },
-  'export-gltf': { fn: toGLTF, ext: 'gltf', label: 'glTF' },
-  'export-obj': { fn: toOBJ, ext: 'obj', label: 'Wavefront OBJ' },
+  glb: { fn: toGLB, label: 'glTF binární' },
+  gltf: { fn: toGLTF, label: 'glTF' },
+  obj: { fn: toOBJ, label: 'Wavefront OBJ' },
 };
+
+/** Export podle nastavení v sekci „Retopologie a export“. */
+async function runExport(format) {
+  if (import.meta.env.VITE_PREVIEW) {
+    say('V náhledu v prohlížeči export nejde, funguje v aplikaci.');
+    return;
+  }
+  try {
+    let parts = currentParts;
+    if (state.exp.content === 'mesh') parts = [(await computeRemesh()).mesh];
+    const ex = exporters[format];
+    const bytes = await ex.fn(parts, 'Postava');
+    const where = await saveFile(bytes, `postava.${format}`, ex.label, format);
+    if (where) say(`Uloženo: ${where}`);
+  } catch (err) {
+    console.error(err);
+    say(`Export selhal: ${err?.message ?? err}`);
+  }
+}
 
 menuList.addEventListener('click', async (e) => {
   const action = e.target.closest('button')?.dataset.action;
@@ -211,20 +353,7 @@ menuList.addEventListener('click', async (e) => {
     say('Nový model');
     return;
   }
-  const ex = exporters[action];
-  if (import.meta.env.VITE_PREVIEW) {
-    say('V náhledu v prohlížeči export nejde, funguje v aplikaci.');
-    return;
-  }
-  try {
-    const name = 'postava';
-    const bytes = await ex.fn(currentParts, 'Postava');
-    const where = await saveFile(bytes, `${name}.${ex.ext}`, ex.label, ex.ext);
-    if (where) say(`Uloženo: ${where}`);
-  } catch (err) {
-    console.error(err);
-    say(`Export selhal: ${err?.message ?? err}`);
-  }
+  runExport(action.replace('export-', ''));
 });
 
 // ---------- Měnitelná šířka panelů ----------

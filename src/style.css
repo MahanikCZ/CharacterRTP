@@ -82,3 +82,9 @@ button { font: inherit; color: inherit; }
   background: #000a; border: 1px solid var(--line); cursor: pointer; font-size: 12px;
 }
 #frame:hover { border-color: var(--accent); }
+.prop.info { color: var(--muted); font-size: 13px; }
+button.action {
+  width: 100%; padding: 9px; border-radius: 4px; border: 0; cursor: pointer;
+  background: var(--accent); color: #fff; font-weight: 600;
+}
+button.action:hover { filter: brightness(1.1); }

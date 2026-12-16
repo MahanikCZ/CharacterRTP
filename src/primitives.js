@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { Mesh } from './mesh.js';
 
 // Základní tělesa, ze kterých se skládá postava. Všechny rozměry v metrech.
+// Každé těleso má kromě sítě i matematický popis (mesh.shape), ze kterého
+// retopologie počítá vzdálenostní pole (viz sdf.js).
 const V = (p) => (p instanceof THREE.Vector3 ? p : new THREE.Vector3(...p));
 const arr = (v) => [v.x, v.y, v.z];
 
@@ -20,7 +22,9 @@ export function box(name, center, half, axes = [[1, 0, 0], [0, 1, 0], [0, 0, 1]]
     vertices.push(arr(p));
   }
   const faces = [[5, 1, 3, 7], [0, 4, 6, 2], [2, 6, 7, 3], [0, 1, 5, 4], [4, 5, 7, 6], [1, 0, 2, 3]];
-  return new Mesh({ name, vertices, faces });
+  const m = new Mesh({ name, vertices, faces });
+  m.shape = { t: 'box', c: arr(c), ax: [u, v, w].map(arr), h: [...half] };
+  return m;
 }
 
 /** Elipsoid (koule s různými poloměry v osách X, Y, Z). */
@@ -44,7 +48,9 @@ export function ellipsoid(name, center, radii, segments = 24) {
     for (let i = 1; i < rings - 1; i++) faces.push([at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1)]);
     faces.push([at(rings - 1, j), bottom, at(rings - 1, j + 1)]);
   }
-  return new Mesh({ name, vertices, faces, smooth: true });
+  const m = new Mesh({ name, vertices, faces, smooth: true });
+  m.shape = { t: 'ell', c: [cx, cy, cz], r: [rx, ry, rz] };
+  return m;
 }
 
 /** Koule. Malé koule mají méně ploch, aby model nebyl zbytečně těžký. */
@@ -77,5 +83,7 @@ export function cylinder(name, a, b, r) {
     faces.push([ca, 2 * seg + k, 2 * seg + j]);
     faces.push([cb, 3 * seg + j, 3 * seg + k]);
   }
-  return new Mesh({ name, vertices, faces, smooth: true });
+  const m = new Mesh({ name, vertices, faces, smooth: true });
+  m.shape = { t: 'cyl', a: arr(A), b: arr(B), r };
+  return m;
 }
