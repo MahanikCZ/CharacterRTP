@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { sections, library, librarySections } from './sections/index.js';
-import { loftBone, loftRings } from './primitives.js';
+import { loftRings, setFineMeshRequester, storeFineMesh } from './primitives.js';
+import PartMeshWorker from './partmesh.worker.js?worker&inline';
 import { sectionAt, radiusAt } from './loft.js';
 import { PRESETS, rangeFor } from './anatomy.js';
 import { buildSkeleton } from './skeleton.js';
@@ -16,7 +17,7 @@ const state = {
   selected: 'global', preset: 'male', pose: 'T', tibia: 'organic', values: {},
   // Nastavení retopologie a exportu (nemění se s presetem).
   // Knihovna procedurálních modelů (ikona knížky).
-  lib: { open: false, item: 'tibia', lengthCm: 42.3, thick: 1, side: 'L', rings: 'on' },
+  lib: { open: false, item: 'tibia', lengthCm: 42.3, thick: 1, side: 'L', rings: 'on', level: 12 },
   exp: { view: 'parts', wire: 'on', cellMm: 5, blendCm: 1, content: 'mesh', format: 'glb' },
 };
 function loadPreset(id) {
@@ -42,6 +43,7 @@ scene.background = new THREE.Color(0x2b2e35);
 const camera = new THREE.PerspectiveCamera(40, 1, 0.01, 1000);
 camera.position.set(1.6, 1.5, 3.2);
 const controls = new OrbitControls(camera, canvas);
+window.__rtp = { camera, controls };
 controls.enableDamping = true;
 
 scene.add(new THREE.HemisphereLight(0xffffff, 0x404452, 1.6));
@@ -72,6 +74,8 @@ scene.add(rings);
 function setLibInfo() {
   const el = document.getElementById('lib-info');
   if (!el) return;
+  const m = libModel();
+  if (m.info) { el.textContent = m.info(currentParts, state.lib); return; }
   const sh = currentParts[0].shape;
   const mm = (t, phi) => radiusAt(sectionAt(sh.st, t), phi) * sh.sc * 1000;
   const size = (t) => `${(mm(t, 0) + mm(t, Math.PI)).toFixed(1)} × ${(mm(t, Math.PI / 2) + mm(t, -Math.PI / 2)).toFixed(1)} mm`;
@@ -89,9 +93,7 @@ const libModel = () => library.find((m) => m.id === state.lib.item);
 function rebuild() {
   if (state.lib.open) {
     // Knihovna: jen jeden procedurální model, stojí svisle nad mřížkou.
-    const m = libModel(), L = state.lib.lengthCm / 100;
-    currentParts = [loftBone(m.name.split(' ')[0].normalize('NFD').replace(/[\u0300-\u036f]/g, '') + '_' + state.lib.side,
-      [0, L, 0], [0, 0, 0], state.lib.side === 'L' ? 1 : -1, m.stations, state.lib.thick)];
+    currentParts = libModel().build(state.lib);
   } else {
     currentParts = buildSkeleton(state.preset, state.pose, state.values, { tibia: state.tibia });
   }
@@ -114,7 +116,7 @@ function display() {
   edges.material = showMesh ? wireMaterial : edgeMaterial;
   rings.geometry.dispose();
   rings.geometry = new THREE.BufferGeometry();
-  if (state.lib.open && state.lib.rings === 'on') {
+  if (state.lib.open && libModel().rings && state.lib.rings === 'on') {
     const shape = currentParts[0].shape;
     rings.geometry.setAttribute('position', new THREE.Float32BufferAttribute(loftRings(shape, shape.st.map((x) => x.t)), 3));
   }
@@ -305,8 +307,8 @@ function renderProps() {
       for (const o of options) sel.append(new Option(o.label, o.value));
       sel.value = store[p.key];
       sel.addEventListener('change', () => {
-        if (p.key === 'preset') { loadPreset(sel.value); renderProps(); } else store[p.key] = sel.value;
-        if (p.store === 'lib') { rebuild(); return; }
+        if (p.key === 'preset') { loadPreset(sel.value); renderProps(); } else store[p.key] = p.number ? Number(sel.value) : sel.value;
+        if (p.store === 'lib') { rebuild(); if (p.key === 'level') frameModel(); return; }
         if (p.store === 'exp') {
           if (p.key === 'view' && sel.value === 'mesh') computeRemesh().catch(() => {});
           if (p.key === 'view' || p.key === 'wire') display();
@@ -384,7 +386,7 @@ async function runExport(format) {
   }
   try {
     // V knihovně se exportuje jen prohlížený model pod svým názvem.
-    const label = state.lib.open ? currentParts[0].name : 'Postava';
+    const label = state.lib.open ? (currentParts.length === 1 ? currentParts[0].name : libModel().name.split(' ')[0].normalize('NFD').replace(/[\u0300-\u036f]/g, '')) : 'Postava';
     let parts = currentParts;
     if (state.exp.content === 'mesh') {
       const mesh = (await computeRemesh()).mesh;
@@ -393,7 +395,7 @@ async function runExport(format) {
     }
     const ex = exporters[format];
     const bytes = await ex.fn(parts, label);
-    const file = state.lib.open ? state.lib.item : 'postava';
+    const file = state.lib.open ? (state.lib.item === 'obratel' ? label.toLowerCase() : state.lib.item) : 'postava';
     const where = await saveFile(bytes, `${file}.${format}`, ex.label, format);
     if (where) say(`Uloženo: ${where}`);
   } catch (err) {
@@ -443,6 +445,26 @@ for (const sp of document.querySelectorAll('.splitter')) {
     sp.addEventListener('pointermove', move);
     sp.addEventListener('pointerup', up, { once: true });
   });
+}
+
+// ---------- Jemné sítě obratlů na pozadí ----------
+// Při prvním zobrazení se obratle ukážou v hrubší síti, jemná se dopočítá
+// ve Web Workeru a náhled se pak sám obnoví.
+{
+  const pw = new PartMeshWorker();
+  let pendingParts = 0, refresh = null;
+  setFineMeshRequester((key, shape, cell) => {
+    pendingParts++;
+    pw.postMessage({ key, shape, cell });
+  });
+  pw.onmessage = (e) => {
+    const { key, ...data } = e.data;
+    storeFineMesh(key, data);
+    pendingParts--;
+    clearTimeout(refresh);
+    refresh = setTimeout(() => { if (!pendingParts) { rebuild(); say('Obratle jsou v plném rozlišení'); } }, 50);
+    if (pendingParts) say(`Dopočítávám jemné tvary obratlů… zbývá ${pendingParts}`);
+  };
 }
 
 // ---------- Start ----------

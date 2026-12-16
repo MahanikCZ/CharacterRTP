@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { box, cylinder, ellipsoid, sphere, loftBone } from './primitives.js';
 import { TIBIA } from './bones/tibia.js';
+import { buildSpine } from './bones/spine.js';
 import { PRESETS, SHARED } from './anatomy.js';
 
 /**
@@ -33,20 +34,17 @@ export function buildSkeleton(presetId, pose, v, opts = {}) {
   const kneeY = ankleY + thigh * v.shinThighRatio;
   const chinY = H - v.head * H;
 
-  // ---------- Páteř: 6 obratlů (válce) a 7 spojů (koule) ----------
+  // ---------- Páteř: kotevní body pro obratle ----------
   // Páteř vyplní prostor mezi pánví a hlavou, takže výška postavy vždy sedí.
   const top = chinY + fx.chinBelowSkullBase * H;
   const bottom = hipY + (fx.spineBottom - P.values.hipHeight) * H;
   const spineLen = Math.max(0.1 * H, top - bottom);
   const spineY = [top];
   SHARED.spineSegmentShares.forEach((s, i) => spineY.push(spineY[i] - s * spineLen));
-  const spineR = SHARED.spineRadii.map((r) => r * H);
-  const vertebra = ['krcni_1', 'krcni_2', 'hrudni_1', 'hrudni_2', 'bederni_1', 'bederni_2'];
-  spineY.forEach((y, i) => {
-    const r = 1.15 * Math.max(spineR[i - 1] ?? 0, spineR[i] ?? 0);
-    ball(`Pater_spoj_S${i}`, vec(0, y, 0), r);
-  });
-  vertebra.forEach((n, i) => bone(`Pater_obratel_${n}`, vec(0, spineY[i], 0), vec(0, spineY[i + 1], 0), spineR[i]));
+  // Obratle a ploténky (7 krčních, 12 hrudních, 5 bederních, kost křížová).
+  // Kotvy: spodina lebky, ploténky C7/Th1, Th12/L1 a L5/S1.
+  const mm2m = H / 1755; // tvar obratlů v mm je pro muže 175,5 cm
+  parts.push(...buildSpine({ top: spineY[0], c7: spineY[2], th12: spineY[4], l5: spineY[6] }, mm2m));
 
   // ---------- Hlava (elipsoid) ----------
   ellipsoidPart('Hlava', vec(0, H - (v.head * H) / 2, zBody + 0.2 * v.headLength * H),

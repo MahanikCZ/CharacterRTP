@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { Mesh } from './mesh.js';
 import { sectionAt, radiusAt, tMax } from './loft.js';
+import { remesh } from './remesh.js';
+import { vertebraBounds } from './bones/vertebra.js';
 
 // Základní tělesa, ze kterých se skládá postava. Všechny rozměry v metrech.
 // Každé těleso má kromě sítě i matematický popis (mesh.shape), ze kterého
@@ -165,3 +167,58 @@ export function loftRings(shape, ts, seg = 64) {
   }
   return pts;
 }
+
+/**
+ * Část popsaná jen vzdálenostním polem v milimetrech (obratel, ploténka,
+ * kost křížová). Síť pro náhled vznikne převodem pole na povrch (stejně jako
+ * při retopologii) v jemném rozlišení. Tvar v milimetrech nezávisí na výšce
+ * postavy, takže se síť počítá jen jednou a pak se jen posouvá a zvětšuje.
+ *
+ * @param type 'vert' | 'disc' | 'sacrum'
+ * @param center střed v metrech, mm2m kolik metrů je 1 mm tvaru (měřítko postavy)
+ * @param params parametry tvaru v mm
+ * @param box obálka v mm { min, max } (místní souřadnice)
+ * @param sy svislé stlačení nebo natažení tvaru (1 = beze změny)
+ */
+const sdfCache = new Map();
+let requestFine = null; // funkce, která spočítá jemnou síť na pozadí (nastaví main.js)
+const requested = new Set();
+
+/** Nastaví výpočet jemných sítí na pozadí: fn(key, shape, cell). */
+export function setFineMeshRequester(fn) { requestFine = fn; }
+/** Uloží jemnou síť spočtenou na pozadí. */
+export function storeFineMesh(key, data) { sdfCache.set(key, { ...data, fine: true }); }
+
+export function sdfPart(name, type, center, mm2m, params, box, sy = 1) {
+  const key = type + JSON.stringify(params);
+  let local = sdfCache.get(key);
+  if (!local) {
+    const shape = { t: type, c: [0, 0, 0], s: 1, sy: 1, p: params, min: box.min, max: box.max };
+    const fineCell = type === 'disc' ? 1.5 : 1.4;
+    if (requestFine) {
+      // Hned hrubá síť (rychlá), jemná se dopočítá na pozadí a náhled se pak obnoví.
+      local = remesh([shape], { cell: fineCell * 2.5, blend: 0, smooth: 1 });
+      if (!requested.has(key)) { requested.add(key); requestFine(key, shape, fineCell); }
+    } else {
+      local = remesh([shape], { cell: fineCell, blend: 0, smooth: 2 });
+    }
+    sdfCache.set(key, local);
+  }
+  const c = arr(V(center));
+  const vertices = [], normals = [], faces = [];
+  for (let i = 0; i < local.positions.length; i += 3) {
+    vertices.push([c[0] + local.positions[i] * mm2m, c[1] + local.positions[i + 1] * mm2m * sy, c[2] + local.positions[i + 2] * mm2m]);
+    // Normála se při svislém stlačení naklání opačně (inverzní transpozice).
+    const nx = local.normals[i], ny = local.normals[i + 1] / sy, nz = local.normals[i + 2];
+    const l = Math.hypot(nx, ny, nz) || 1;
+    normals.push([nx / l, ny / l, nz / l]);
+  }
+  for (let i = 0; i < local.quads.length; i += 4) faces.push([local.quads[i], local.quads[i + 1], local.quads[i + 2], local.quads[i + 3]]);
+  const m = new Mesh({ name, vertices, faces, smooth: true, normals });
+  m.shape = {
+    t: type, c, s: mm2m, sy, p: params,
+    min: box.min.map((v, i) => c[i] + v * mm2m * (i === 1 ? sy : 1)), max: box.max.map((v, i) => c[i] + v * mm2m * (i === 1 ? sy : 1)),
+  };
+  return m;
+}
+export { vertebraBounds };

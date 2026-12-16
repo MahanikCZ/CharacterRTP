@@ -1,4 +1,7 @@
 import { TIBIA } from '../bones/tibia.js';
+import { loftBone, sdfPart } from '../primitives.js';
+import { buildSpineNatural, spineNaturalLengthMm } from '../bones/spine.js';
+import { VERTEBRA_NAMES, vertebraParams, vertebraBounds } from '../bones/vertebra.js';
 
 // Sekce v levém panelu a jejich posuvníky. Pravý panel se z těchto definic
 // vygeneruje sám. Hodnoty se ukládají jako poměry (viz anatomy.js), posuvníky
@@ -83,23 +86,67 @@ export const sections = [
 
 // ---------- Knihovna procedurálních modelů ----------
 // Každý procedurální model jde prohlédnout samostatně (ikona knížky v liště):
-// měnit jeho délku a tloušťku, zobrazit průřezy, spočítat síť a exportovat.
-// Nový model se přidá jedním řádkem do tohoto seznamu.
+// měnit jeho velikost, spočítat síť a exportovat. Položka knihovny říká:
+//   build(lib)  – postaví díly modelu (lib = nastavení z pravého panelu),
+//   info(parts) – kontrolní text s rozměry,
+//   props       – vlastní posuvníky (pod nimi jsou vždy volby exportu).
+const exportProps = sections.find((s) => s.id === 'export').props;
+const sideProp = { key: 'side', label: 'Strana těla', type: 'select', store: 'lib', options: [
+  { value: 'L', label: 'Levá' }, { value: 'R', label: 'Pravá' },
+] };
+const mm = (x) => x.toLocaleString('cs-CZ', { maximumFractionDigits: 1 });
+const spineMm = spineNaturalLengthMm();
+
 export const library = [
-  { id: 'tibia', name: 'Holenní kost (tibia)', stations: TIBIA, lengthCm: 42.3 },
+  {
+    id: 'tibia', name: 'Holenní kost (tibia)', lengthCm: 42.3,
+    build: (lib) => [loftBone(`Holenni_${lib.side}`, [0, lib.lengthCm / 100, 0], [0, 0, 0],
+      lib.side === 'L' ? 1 : -1, TIBIA, lib.thick)],
+    rings: true, // umí ukázat průřezy, ze kterých vzniká
+    props: [
+      { key: 'lengthCm', label: 'Délka modelu', unit: 'cm', min: 15, max: 60, step: 0.1, store: 'lib' },
+      { key: 'thick', label: 'Tloušťka', unit: '×', min: 0.5, max: 2, step: 0.01, store: 'lib' },
+      sideProp,
+      { key: 'rings', label: 'Průřezy (podle kterých model vzniká)', type: 'select', store: 'lib', options: [
+        { value: 'on', label: 'Zobrazit průřezy' }, { value: 'off', label: 'Skrýt průřezy' },
+      ] },
+    ],
+  },
+  {
+    id: 'pater', name: 'Páteř (24 obratlů)', lengthCm: +(spineMm / 10).toFixed(1),
+    build: (lib) => buildSpineNatural(lib.lengthCm / 100 / spineMm).parts,
+    info: (parts, lib) => {
+      const n = (re) => parts.filter((p) => re.test(p.name)).length;
+      return `Délka C1 až L5/S1 ${mm(lib.lengthCm)} cm. ${n(/^Obratel_C/)} krčních, ${n(/^Obratel_Th/)} hrudních ` +
+        `a ${n(/^Obratel_L/)} bederních obratlů, ${n(/^Plotenka/)} meziobratlových plotének, ` +
+        'dole kost křížová s kostrčí. Páteř je zatím rovná (bez prohnutí do S).';
+    },
+    props: [
+      { key: 'lengthCm', label: 'Délka páteře (C1 až L5)', unit: 'cm', min: 30, max: 80, step: 0.1, store: 'lib' },
+    ],
+  },
+  {
+    id: 'obratel', name: 'Obratel', lengthCm: 100, // lengthCm tu znamená měřítko v %
+    build: (lib) => {
+      const p = vertebraParams(lib.level);
+      return [sdfPart(`Obratel_${VERTEBRA_NAMES[lib.level]}`, 'vert', [0, 0, 0], lib.lengthCm / 100 / 1000, p, vertebraBounds(p))];
+    },
+    info: (parts, lib) => {
+      const p = vertebraParams(lib.level), k = lib.lengthCm / 100;
+      const kind = { atlas: 'nosič (atlas): prstenec bez těla', axis: 'čepovec (axis): se zubem nahoru' }[p.kind]
+        ?? 'tělo obratle, oblouk, trnový a příčné výběžky, kloubní plošky';
+      return `${VERTEBRA_NAMES[lib.level]} – ${kind}. Tělo ${mm(2 * p.bw * k)} × ${mm(2 * p.bd * k)} mm, ` +
+        `výška ${mm(2 * p.bh * k)} mm, ploténka pod ním ${mm(p.disc * k)} mm. ${parts[0].vertices.length.toLocaleString('cs-CZ')} vrcholů.`;
+    },
+    props: [
+      { key: 'level', label: 'Který obratel', type: 'select', store: 'lib', number: true,
+        options: VERTEBRA_NAMES.map((n, i) => ({ value: String(i), label: n })) },
+      { key: 'lengthCm', label: 'Měřítko', unit: '%', min: 50, max: 200, step: 1, store: 'lib' },
+    ],
+  },
 ];
 
-const exportProps = sections.find((s) => s.id === 'export').props;
-const libraryProps = [
-  { type: 'info', id: 'lib-info' },
-  { key: 'lengthCm', label: 'Délka modelu', unit: 'cm', min: 15, max: 60, step: 0.1, store: 'lib' },
-  { key: 'thick', label: 'Tloušťka', unit: '×', min: 0.5, max: 2, step: 0.01, store: 'lib' },
-  { key: 'side', label: 'Strana těla', type: 'select', store: 'lib', options: [
-    { value: 'L', label: 'Levá' }, { value: 'R', label: 'Pravá' },
-  ] },
-  { key: 'rings', label: 'Průřezy (podle kterých model vzniká)', type: 'select', store: 'lib', options: [
-    { value: 'on', label: 'Zobrazit průřezy' }, { value: 'off', label: 'Skrýt průřezy' },
-  ] },
-  ...exportProps,
-];
-export const librarySections = library.map((m) => ({ id: `lib-${m.id}`, name: m.name, model: m, props: libraryProps }));
+export const librarySections = library.map((m) => ({
+  id: `lib-${m.id}`, name: m.name, model: m,
+  props: [{ type: 'info', id: 'lib-info' }, ...m.props, ...exportProps],
+}));

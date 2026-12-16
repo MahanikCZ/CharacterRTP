@@ -1,4 +1,7 @@
 import { sectionAt, radiusAt, tMax } from './loft.js';
+import { vertebraDistance, discDistance, sacrumDistance } from './bones/vertebra.js';
+
+const MM_SHAPES = { vert: vertebraDistance, disc: discDistance, sacrum: sacrumDistance };
 
 /**
  * Vzdálenostní pole (SDF) těles postavy. Pro bod v prostoru vrací vzdálenost
@@ -22,6 +25,9 @@ export function prepareShapes(shapes, blend) {
       p.sphere = s.r[0] === s.r[1] && s.r[1] === s.r[2];
       p.min = [0, 1, 2].map((i) => s.c[i] - s.r[i]);
       p.max = [0, 1, 2].map((i) => s.c[i] + s.r[i]);
+    } else if (MM_SHAPES[s.t]) {
+      // Obratle a spol.: obálka je spočtená předem, nejtenčí část asi 2,5 mm.
+      p.size = 2.5 * s.s;
     } else if (s.t === 'loft') {
       // Obálka je spočtená už ze sítě (s.min, s.max).
       p.size = Math.min(...s.st.map((x) => Math.min(x.w, x.d))) * s.sc;
@@ -41,6 +47,9 @@ export function prepareShapes(shapes, blend) {
 
 /** Vzdálenost bodu (x, y, z) k jednomu tělesu. */
 export function shapeDistance(s, x, y, z) {
+  const mmFn = MM_SHAPES[s.t];
+  // Tvary v mm: s = metry na mm, sy = svislé stlačení (páteř musí vyplnit danou výšku).
+  if (mmFn) return mmFn(s.p, (x - s.c[0]) / s.s, (y - s.c[1]) / (s.s * s.sy), (z - s.c[2]) / s.s) * s.s * Math.min(1, s.sy);
   if (s.t === 'ell') {
     const dx = x - s.c[0], dy = y - s.c[1], dz = z - s.c[2];
     if (s.sphere) return Math.sqrt(dx * dx + dy * dy + dz * dz) - s.r[0];

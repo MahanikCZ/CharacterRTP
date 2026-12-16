@@ -54,8 +54,13 @@ export function remesh(shapes, { cell, blend, smooth = 4 }, progress = () => {})
   const edges = [[0, 1], [2, 3], [4, 5], [6, 7], [0, 2], [1, 3], [4, 6], [5, 7], [0, 4], [1, 5], [2, 6], [3, 7]];
   const val = new Float32Array(P * P * P);
 
+  // Rychlý test: když je střed bloku od povrchu dál, než je polovina
+  // úhlopříčky bloku (s rezervou), povrch blokem neprochází a blok přeskočíme.
+  const halfDiag = (Math.sqrt(3) * B * cell) / 2;
   for (const blk of blocks.values()) {
     const ox = blk.x * B, oy = blk.y * B, oz = blk.z * B;
+    const mid = bodyDistance(blk.list, lo[0] + (ox + B / 2) * cell, lo[1] + (oy + B / 2) * cell, lo[2] + (oz + B / 2) * cell);
+    if (Math.abs(mid) > 1.5 * halfDiag + cell) { if (++done % 200 === 0) progress('Počítám povrch těla', (0.6 * done) / blocks.size); continue; }
     let any = false, neg = false, posv = false;
     for (let k = 0; k < P; k++) for (let j = 0; j < P; j++) for (let i = 0; i < P; i++) {
       const d = bodyDistance(blk.list, lo[0] + (ox + i) * cell, lo[1] + (oy + j) * cell, lo[2] + (oz + k) * cell);

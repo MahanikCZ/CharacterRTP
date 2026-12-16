@@ -24,14 +24,29 @@ a tloušťku mění posuvník „Tloušťka kloubů a kostí“. Stejná data
 popisují i vzdálenostní pole, takže kost funguje v retopologii i exportu.
 V sekci Nohy jde přepnout zpět na jednoduchý válec.
 
+### Páteř z jednotlivých obratlů
+
+Páteř tvoří 24 obratlů ve správném počtu: 7 krčních (C1–C7), 12 hrudních
+(Th1–Th12) a 5 bederních (L1–L5). Dole je kost křížová s kostrčí. Mezi obratli
+jsou místo koulí meziobratlové ploténky (mezi C1 a C2 ploténka není, stejně
+jako ve skutečnosti). Každý obratel je procedurální tvar ze vzdálenostního pole
+(`src/bones/vertebra.js`): tělo, oblouk kolem páteřního kanálu, trnový
+a příčné výběžky a kloubní plošky. Rozměry se plynule mění od krku k bedrům
+podle anatomických měr v milimetrech. C1 (nosič) je prstenec bez těla a C2
+(čepovec) má zub. Páteř je zatím rovná, bez prohnutí do tvaru S, a proto se
+každý úsek svisle mírně přizpůsobí místu v kostře (`src/bones/spine.js`).
+Jemné tvary obratlů se při spuštění dopočítají na pozadí, takže se nejdřív
+na pár sekund ukážou v hrubším rozlišení.
+
 ### Knihovna procedurálních modelů
 
 Ikona knížky vpravo nahoře přepne do knihovny. Vlevo je seznam procedurálních
-modelů (zatím holenní kost), uprostřed se zobrazí samotný model. Vpravo jde
-měnit jeho délku, tloušťku a stranu těla, zobrazit modře průřezy, ze kterých
-model vzniká, a zkontrolovat rozměry v milimetrech. Model jde i samostatně
+modelů (holenní kost, celá páteř a jednotlivý obratel), uprostřed se zobrazí
+samotný model. Vpravo jde měnit jeho velikost (u holenní kosti i tloušťku
+a stranu těla, u obratle výběr C1 až L5), zobrazit modře průřezy, ze kterých
+kost vzniká, a zkontrolovat rozměry v milimetrech. Model jde i samostatně
 převést na síť čtyřúhelníků a exportovat. Nový model se do knihovny přidá
-jedním řádkem v `src/sections/index.js`.
+jednou položkou v `src/sections/index.js`.
 
 ### Retopologie a export
 
@@ -106,6 +121,9 @@ najdeš ji v `src-tauri\target\release\bundle\nsis`.
 | `src/primitives.js` | Základní tělesa: kvádr, koule, elipsoid, válec |
 | `src/loft.js` | Organický tvar z průřezů (loft) |
 | `src/bones/tibia.js` | Průřezy holenní kosti podle anatomických měr |
+| `src/bones/vertebra.js` | Tvar a rozměry obratlů C1–L5, plotének a kosti křížové |
+| `src/bones/spine.js` | Složení páteře z obratlů a plotének |
+| `src/partmesh.worker.js` | Dopočítá jemné tvary obratlů na pozadí |
 | `src/sdf.js` | Vzdálenostní pole těles a jejich hladké spojení |
 | `src/remesh.js` | Retopologie: spojené tělo pokryté čtyřúhelníky |
 | `src/remesh.worker.js` | Spouští retopologii na pozadí |
