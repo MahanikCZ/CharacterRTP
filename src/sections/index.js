@@ -117,12 +117,12 @@ export const library = [
     build: (lib) => buildSpineNatural(lib.lengthCm / 100 / spineMm).parts,
     info: (parts, lib) => {
       const n = (re) => parts.filter((p) => re.test(p.name)).length;
-      return `Délka C1 až L5/S1 ${mm(lib.lengthCm)} cm. ${n(/^Obratel_C/)} krčních, ${n(/^Obratel_Th/)} hrudních ` +
+      return `Výška od horní plochy S1 po C1 ${mm(lib.lengthCm)} cm. ${n(/^Obratel_C/)} krčních, ${n(/^Obratel_Th/)} hrudních ` +
         `a ${n(/^Obratel_L/)} bederních obratlů, ${n(/^Plotenka/)} meziobratlových plotének, ` +
-        'dole kost křížová s kostrčí. Páteř je zatím rovná (bez prohnutí do S).';
+        'dole kost křížová s kostrčí. Prohnutí do S: bederní lordóza 50°, hrudní kyfóza 35°, krční lordóza 18°.';
     },
     props: [
-      { key: 'lengthCm', label: 'Délka páteře (C1 až L5)', unit: 'cm', min: 30, max: 80, step: 0.1, store: 'lib' },
+      { key: 'lengthCm', label: 'Výška páteře (C1 až S1)', unit: 'cm', min: 30, max: 80, step: 0.1, store: 'lib' },
     ],
   },
   {

@@ -178,7 +178,7 @@ export function loftRings(shape, ts, seg = 64) {
  * @param center střed v metrech, mm2m kolik metrů je 1 mm tvaru (měřítko postavy)
  * @param params parametry tvaru v mm
  * @param box obálka v mm { min, max } (místní souřadnice)
- * @param sy svislé stlačení nebo natažení tvaru (1 = beze změny)
+ * @param rot náklon dopředu kolem osy X v radiánech (prohnutí páteře)
  */
 const sdfCache = new Map();
 let requestFine = null; // funkce, která spočítá jemnou síť na pozadí (nastaví main.js)
@@ -189,11 +189,11 @@ export function setFineMeshRequester(fn) { requestFine = fn; }
 /** Uloží jemnou síť spočtenou na pozadí. */
 export function storeFineMesh(key, data) { sdfCache.set(key, { ...data, fine: true }); }
 
-export function sdfPart(name, type, center, mm2m, params, box, sy = 1) {
+export function sdfPart(name, type, center, mm2m, params, box, rot = 0) {
   const key = type + JSON.stringify(params);
   let local = sdfCache.get(key);
   if (!local) {
-    const shape = { t: type, c: [0, 0, 0], s: 1, sy: 1, p: params, min: box.min, max: box.max };
+    const shape = { t: type, c: [0, 0, 0], s: 1, rot: 0, p: params, min: box.min, max: box.max };
     const fineCell = type === 'disc' ? 1.5 : 1.4;
     if (requestFine) {
       // Hned hrubá síť (rychlá), jemná se dopočítá na pozadí a náhled se pak obnoví.
@@ -205,20 +205,24 @@ export function sdfPart(name, type, center, mm2m, params, box, sy = 1) {
     sdfCache.set(key, local);
   }
   const c = arr(V(center));
+  const cr = Math.cos(rot), sr = Math.sin(rot);
+  // Místní → svět: náklon dopředu o úhel rot kolem osy X (osa Y se sklání k +Z).
+  const toWorld = (x, y, z) => [x, y * cr - z * sr, y * sr + z * cr];
   const vertices = [], normals = [], faces = [];
   for (let i = 0; i < local.positions.length; i += 3) {
-    vertices.push([c[0] + local.positions[i] * mm2m, c[1] + local.positions[i + 1] * mm2m * sy, c[2] + local.positions[i + 2] * mm2m]);
-    // Normála se při svislém stlačení naklání opačně (inverzní transpozice).
-    const nx = local.normals[i], ny = local.normals[i + 1] / sy, nz = local.normals[i + 2];
-    const l = Math.hypot(nx, ny, nz) || 1;
-    normals.push([nx / l, ny / l, nz / l]);
+    const [x, y, z] = toWorld(local.positions[i] * mm2m, local.positions[i + 1] * mm2m, local.positions[i + 2] * mm2m);
+    vertices.push([c[0] + x, c[1] + y, c[2] + z]);
+    normals.push(toWorld(local.normals[i], local.normals[i + 1], local.normals[i + 2]));
   }
   for (let i = 0; i < local.quads.length; i += 4) faces.push([local.quads[i], local.quads[i + 1], local.quads[i + 2], local.quads[i + 3]]);
   const m = new Mesh({ name, vertices, faces, smooth: true, normals });
-  m.shape = {
-    t: type, c, s: mm2m, sy, p: params,
-    min: box.min.map((v, i) => c[i] + v * mm2m * (i === 1 ? sy : 1)), max: box.max.map((v, i) => c[i] + v * mm2m * (i === 1 ? sy : 1)),
-  };
+  // Obálka ve světě: rohy místní obálky po natočení.
+  const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
+  for (const bx of [box.min[0], box.max[0]]) for (const by of [box.min[1], box.max[1]]) for (const bz of [box.min[2], box.max[2]]) {
+    const w = toWorld(bx * mm2m, by * mm2m, bz * mm2m);
+    for (let i = 0; i < 3; i++) { min[i] = Math.min(min[i], c[i] + w[i]); max[i] = Math.max(max[i], c[i] + w[i]); }
+  }
+  m.shape = { t: type, c, s: mm2m, rot, p: params, min, max };
   return m;
 }
 export { vertebraBounds };

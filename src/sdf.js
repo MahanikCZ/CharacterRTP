@@ -48,8 +48,12 @@ export function prepareShapes(shapes, blend) {
 /** Vzdálenost bodu (x, y, z) k jednomu tělesu. */
 export function shapeDistance(s, x, y, z) {
   const mmFn = MM_SHAPES[s.t];
-  // Tvary v mm: s = metry na mm, sy = svislé stlačení (páteř musí vyplnit danou výšku).
-  if (mmFn) return mmFn(s.p, (x - s.c[0]) / s.s, (y - s.c[1]) / (s.s * s.sy), (z - s.c[2]) / s.s) * s.s * Math.min(1, s.sy);
+  // Tvary v mm: s = metry na mm, rot = náklon dopředu kolem osy X (radiány),
+  // podle prohnutí páteře. Bod se převede do místních souřadnic tvaru.
+  if (mmFn) {
+    const dy = y - s.c[1], dz = z - s.c[2], cr = Math.cos(s.rot || 0), sr = Math.sin(s.rot || 0);
+    return mmFn(s.p, (x - s.c[0]) / s.s, (dy * cr + dz * sr) / s.s, (dz * cr - dy * sr) / s.s) * s.s;
+  }
   if (s.t === 'ell') {
     const dx = x - s.c[0], dy = y - s.c[1], dz = z - s.c[2];
     if (s.sphere) return Math.sqrt(dx * dx + dy * dy + dz * dz) - s.r[0];

@@ -30,13 +30,20 @@ Páteř tvoří 24 obratlů ve správném počtu: 7 krčních (C1–C7), 12 hrud
 (Th1–Th12) a 5 bederních (L1–L5). Dole je kost křížová s kostrčí. Mezi obratli
 jsou místo koulí meziobratlové ploténky (mezi C1 a C2 ploténka není, stejně
 jako ve skutečnosti). Každý obratel je procedurální tvar ze vzdálenostního pole
-(`src/bones/vertebra.js`): tělo, oblouk kolem páteřního kanálu, trnový
-a příčné výběžky a kloubní plošky. Rozměry se plynule mění od krku k bedrům
-podle anatomických měr v milimetrech. C1 (nosič) je prstenec bez těla a C2
-(čepovec) má zub. Páteř je zatím rovná, bez prohnutí do tvaru S, a proto se
-každý úsek svisle mírně přizpůsobí místu v kostře (`src/bones/spine.js`).
-Jemné tvary obratlů se při spuštění dopočítají na pozadí, takže se nejdřív
-na pár sekund ukážou v hrubším rozlišení.
+(`src/bones/vertebra.js`): tělo se zúženým pasem, pedikly, ploché laminy kolem
+páteřního kanálu, kloubní výběžky a zploštělé výběžky (trnový je z boku vysoký
+a zezadu tenký, bederní příčné jsou tenké pásky, hrudní mají kyjovitý konec).
+Krční obratle mají v příčných výběžcích otvor pro tepnu a rozeklaný trn
+(C2–C6), C1 (nosič) je prstenec s postranními hmotami, C2 (čepovec) má zub.
+Rozměry jsou průměry z morfometrických studií (Panjabi 1991, metaanalýza
+bederních obratlů PMC11624215, hrudní páteř PMC3047895).
+
+Páteř je prohnutá do tvaru S (`src/bones/spine.js`): sklon kosti křížové
+asi 40°, bederní lordóza 50° (dvě třetiny v L4–S1), hrudní kyfóza 35°
+s vrcholem kolem Th7, krční lordóza asi 18°. Křivka je vyvážená, horní
+okraj C1 leží svisle nad horní plochou S1. Jemné tvary obratlů se při spuštění
+dopočítají na pozadí, takže se nejdřív na pár sekund ukážou v hrubším
+rozlišení.
 
 ### Knihovna procedurálních modelů
 

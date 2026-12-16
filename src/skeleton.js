@@ -41,10 +41,11 @@ export function buildSkeleton(presetId, pose, v, opts = {}) {
   const spineLen = Math.max(0.1 * H, top - bottom);
   const spineY = [top];
   SHARED.spineSegmentShares.forEach((s, i) => spineY.push(spineY[i] - s * spineLen));
-  // Obratle a ploténky (7 krčních, 12 hrudních, 5 bederních, kost křížová).
-  // Kotvy: spodina lebky, ploténky C7/Th1, Th12/L1 a L5/S1.
+  // Obratle a ploténky (7 krčních, 12 hrudních, 5 bederních, kost křížová),
+  // prohnuté do S. Kotvy: spodina lebky (horní okraj C1) a horní plocha S1.
   const mm2m = H / 1755; // tvar obratlů v mm je pro muže 175,5 cm
-  parts.push(...buildSpine({ top: spineY[0], c7: spineY[2], th12: spineY[4], l5: spineY[6] }, mm2m));
+  const spine = buildSpine({ top: spineY[0], l5: spineY[6] }, mm2m);
+  parts.push(...spine);
 
   // ---------- Hlava (elipsoid) ----------
   ellipsoidPart('Hlava', vec(0, H - (v.head * H) / 2, zBody + 0.2 * v.headLength * H),
@@ -54,7 +55,8 @@ export function buildSkeleton(presetId, pose, v, opts = {}) {
   // ---------- Hrudní koš (kvádr) ----------
   const notchY = spineY[2] - 0.007 * H; // jamka hrudní kosti = horní okraj hrudníku
   const cw = v.chestWidth * H, ch = v.chestHeight * H, cd = v.chestDepth * H;
-  const chestZ = 0.25 * cd; // páteř leží v zadní čtvrtině hrudníku
+  // Hrudní páteř je kvůli kyfóze vzadu; leží v zadní čtvrtině hrudníku (u Th7).
+  const chestZ = spine.th7.z + 0.25 * cd;
   parts.push(box('Hrudni_kos', vec(0, notchY - ch / 2, chestZ), [cw / 2, ch / 2, cd / 2]));
 
   // ---------- Ňadra (jen žena) ----------

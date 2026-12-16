@@ -451,13 +451,16 @@ for (const sp of document.querySelectorAll('.splitter')) {
 // Při prvním zobrazení se obratle ukážou v hrubší síti, jemná se dopočítá
 // ve Web Workeru a náhled se pak sám obnoví.
 {
-  const pw = new PartMeshWorker();
+  // Několik pracovních vláken najednou, aby jemné obratle byly hotové rychle.
+  const pool = Array.from({ length: Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 2) - 1)) }, () => new PartMeshWorker());
+  let next = 0;
   let pendingParts = 0, refresh = null;
   setFineMeshRequester((key, shape, cell) => {
+    const pw = pool[next++ % pool.length];
     pendingParts++;
     pw.postMessage({ key, shape, cell });
   });
-  pw.onmessage = (e) => {
+  const onFine = (e) => {
     const { key, ...data } = e.data;
     storeFineMesh(key, data);
     pendingParts--;
@@ -465,6 +468,7 @@ for (const sp of document.querySelectorAll('.splitter')) {
     refresh = setTimeout(() => { if (!pendingParts) { rebuild(); say('Obratle jsou v plném rozlišení'); } }, 50);
     if (pendingParts) say(`Dopočítávám jemné tvary obratlů… zbývá ${pendingParts}`);
   };
+  for (const pw of pool) pw.onmessage = onFine;
 }
 
 // ---------- Start ----------
