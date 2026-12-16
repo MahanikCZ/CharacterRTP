@@ -1,3 +1,5 @@
+import { TIBIA } from '../bones/tibia.js';
+
 // Sekce v levém panelu a jejich posuvníky. Pravý panel se z těchto definic
 // vygeneruje sám. Hodnoty se ukládají jako poměry (viz anatomy.js), posuvníky
 // ale ukazují centimetry: base říká, k čemu je poměr vztažen
@@ -78,3 +80,26 @@ export const sections = [
     ],
   },
 ];
+
+// ---------- Knihovna procedurálních modelů ----------
+// Každý procedurální model jde prohlédnout samostatně (ikona knížky v liště):
+// měnit jeho délku a tloušťku, zobrazit průřezy, spočítat síť a exportovat.
+// Nový model se přidá jedním řádkem do tohoto seznamu.
+export const library = [
+  { id: 'tibia', name: 'Holenní kost (tibia)', stations: TIBIA, lengthCm: 42.3 },
+];
+
+const exportProps = sections.find((s) => s.id === 'export').props;
+const libraryProps = [
+  { type: 'info', id: 'lib-info' },
+  { key: 'lengthCm', label: 'Délka modelu', unit: 'cm', min: 15, max: 60, step: 0.1, store: 'lib' },
+  { key: 'thick', label: 'Tloušťka', unit: '×', min: 0.5, max: 2, step: 0.01, store: 'lib' },
+  { key: 'side', label: 'Strana těla', type: 'select', store: 'lib', options: [
+    { value: 'L', label: 'Levá' }, { value: 'R', label: 'Pravá' },
+  ] },
+  { key: 'rings', label: 'Průřezy (podle kterých model vzniká)', type: 'select', store: 'lib', options: [
+    { value: 'on', label: 'Zobrazit průřezy' }, { value: 'off', label: 'Skrýt průřezy' },
+  ] },
+  ...exportProps,
+];
+export const librarySections = library.map((m) => ({ id: `lib-${m.id}`, name: m.name, model: m, props: libraryProps }));

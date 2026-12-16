@@ -150,3 +150,18 @@ export function loftBone(name, a, b, side, stations, thick = 1) {
   m.shape = { t: 'loft', st: stations, a: arr(A), ax: arr(axis), lat: arr(lat), ant: arr(ant), L, sc: k, min, max };
   return m;
 }
+
+/** Obrysy průřezů loftu v místech t (pro kontrolu v knihovně). Vrací body úseček. */
+export function loftRings(shape, ts, seg = 64) {
+  const pts = [];
+  const at = (t, phi) => {
+    const s = sectionAt(shape.st, t);
+    const r = radiusAt(s, phi) * shape.sc;
+    const x = r * Math.cos(phi) - s.cx * shape.sc, z = r * Math.sin(phi) + s.cz * shape.sc;
+    return [0, 1, 2].map((i) => shape.a[i] + shape.ax[i] * t * shape.L + shape.lat[i] * x + shape.ant[i] * z);
+  };
+  for (const t of ts) {
+    for (let j = 0; j < seg; j++) pts.push(...at(t, (2 * Math.PI * j) / seg), ...at(t, (2 * Math.PI * (j + 1)) / seg));
+  }
+  return pts;
+}

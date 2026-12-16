@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { sections } from './sections/index.js';
+import { sections, library, librarySections } from './sections/index.js';
+import { loftBone, loftRings } from './primitives.js';
+import { sectionAt, radiusAt } from './loft.js';
 import { PRESETS, rangeFor } from './anatomy.js';
 import { buildSkeleton } from './skeleton.js';
 import { toGLB, toGLTF, toOBJ } from './export.js';
@@ -13,6 +15,8 @@ import RemeshWorker from './remesh.worker.js?worker&inline';
 const state = {
   selected: 'global', preset: 'male', pose: 'T', tibia: 'organic', values: {},
   // Nastavení retopologie a exportu (nemění se s presetem).
+  // Knihovna procedurálních modelů (ikona knížky).
+  lib: { open: false, item: 'tibia', lengthCm: 42.3, thick: 1, side: 'L', rings: 'on' },
   exp: { view: 'parts', wire: 'on', cellMm: 5, blendCm: 1, content: 'mesh', format: 'glb' },
 };
 function loadPreset(id) {
@@ -58,13 +62,39 @@ const wireMaterial = new THREE.LineBasicMaterial({ color: 0x3a3f4a, transparent:
 const edges = new THREE.LineSegments(new THREE.BufferGeometry(), edgeMaterial);
 scene.add(view, edges);
 const bounds = new THREE.Box3();
+// Obrysy průřezů v knihovně (kreslí se přes model, aby byly vidět i uvnitř).
+const rings = new THREE.LineSegments(new THREE.BufferGeometry(),
+  new THREE.LineBasicMaterial({ color: 0x4fa3ff, depthTest: false, transparent: true, opacity: 0.85 }));
+rings.renderOrder = 2;
+scene.add(rings);
+
+/** Kontrolní údaje o modelu v knihovně: rozměry průřezů v milimetrech. */
+function setLibInfo() {
+  const el = document.getElementById('lib-info');
+  if (!el) return;
+  const sh = currentParts[0].shape;
+  const mm = (t, phi) => radiusAt(sectionAt(sh.st, t), phi) * sh.sc * 1000;
+  const size = (t) => `${(mm(t, 0) + mm(t, Math.PI)).toFixed(1)} × ${(mm(t, Math.PI / 2) + mm(t, -Math.PI / 2)).toFixed(1)} mm`;
+  el.textContent = `Délka ${(sh.L * 100).toFixed(1)} cm. Šířka × hloubka: nahoře ${size(0)}, ` +
+    `uprostřed ${size(0.5)}, dole ${size(1)}. ${sh.st.length} průřezů, ` +
+    `${currentParts[0].vertices.length.toLocaleString('cs-CZ')} vrcholů.`;
+}
 
 let currentParts = [];
 let version = 0; // zvyšuje se při každé změně postavy
 let remeshed = null; // { version, key, mesh } poslední spočtená síť
 
+const libModel = () => library.find((m) => m.id === state.lib.item);
+
 function rebuild() {
-  currentParts = buildSkeleton(state.preset, state.pose, state.values, { tibia: state.tibia });
+  if (state.lib.open) {
+    // Knihovna: jen jeden procedurální model, stojí svisle nad mřížkou.
+    const m = libModel(), L = state.lib.lengthCm / 100;
+    currentParts = [loftBone(m.name.split(' ')[0].normalize('NFD').replace(/[\u0300-\u036f]/g, '') + '_' + state.lib.side,
+      [0, L, 0], [0, 0, 0], state.lib.side === 'L' ? 1 : -1, m.stations, state.lib.thick)];
+  } else {
+    currentParts = buildSkeleton(state.preset, state.pose, state.values, { tibia: state.tibia });
+  }
   version++;
   if (state.exp.view === 'mesh') requestRemesh();
   display();
@@ -72,7 +102,8 @@ function rebuild() {
 
 /** Překreslí náhled: kostru z primitiv, nebo spojené tělo (síť čtyřúhelníků). */
 function display() {
-  const showMesh = state.exp.view === 'mesh' && remeshed;
+  // Síť ukážeme jen pokud patří ke stejnému režimu (postava / knihovna).
+  const showMesh = state.exp.view === 'mesh' && remeshed && remeshed.lib === state.lib.open;
   const parts = showMesh ? [remeshed.mesh] : currentParts;
   view.geometry.dispose();
   edges.geometry.dispose();
@@ -81,6 +112,12 @@ function display() {
   const lined = showMesh ? (state.exp.wire === 'on' ? parts : []) : parts.filter((p) => !p.smooth);
   edges.geometry = lined.length ? mergeGeometries(lined.map((p) => p.toEdgesGeometry())) : new THREE.BufferGeometry();
   edges.material = showMesh ? wireMaterial : edgeMaterial;
+  rings.geometry.dispose();
+  rings.geometry = new THREE.BufferGeometry();
+  if (state.lib.open && state.lib.rings === 'on') {
+    const shape = currentParts[0].shape;
+    rings.geometry.setAttribute('position', new THREE.Float32BufferAttribute(loftRings(shape, shape.st.map((x) => x.t)), 3));
+  }
   view.geometry.computeBoundingBox();
   bounds.copy(view.geometry.boundingBox);
   grid.position.y = bounds.min.y - 0.001;
@@ -92,7 +129,8 @@ function display() {
     ? `síť: ${num(remeshed.mesh.faces.length)} čtyřúhelníků, ${num(remeshed.mesh.vertices.length)} vrcholů`
     : `${currentParts.length} částí, ${num(currentParts.reduce((n, p) => n + p.vertices.length, 0))} vrcholů`;
   document.getElementById('dims').textContent =
-    `${PRESETS[state.preset].label} · výška ${cm(size.y)} cm · šířka ${cm(size.x)} cm  |  ${what}`;
+    `${state.lib.open ? libModel().name : PRESETS[state.preset].label} · výška ${cm(size.y)} cm · šířka ${cm(size.x)} cm  |  ${what}`;
+  if (state.lib.open) setLibInfo();
 }
 
 // ---------- Retopologie (běží na pozadí ve Web Workeru) ----------
@@ -131,7 +169,7 @@ function startNext() {
   const { resolve, reject } = pending;
   pending = null;
   const id = ++jobId, t0 = performance.now();
-  job = { id, version, key: remeshKey() };
+  job = { id, version, key: remeshKey(), lib: state.lib.open };
   job.promise = new Promise((res, rej) => { job.res = res; job.rej = rej; });
   job.promise.then(resolve, reject);
   const H = state.values.heightCm / 100;
@@ -150,7 +188,7 @@ function startNext() {
     }
     for (let i = 0; i < d.quads.length; i += 4) faces.push([d.quads[i], d.quads[i + 1], d.quads[i + 2], d.quads[i + 3]]);
     remeshed = {
-      version: finished.version, key: finished.key, ms: performance.now() - t0,
+      version: finished.version, key: finished.key, lib: finished.lib, ms: performance.now() - t0,
       mesh: new Mesh({ name: 'Postava', vertices, faces, smooth: true, normals }),
     };
     say('Síť je hotová');
@@ -189,7 +227,7 @@ function frameModel() {
   const sph = bounds.getBoundingSphere(new THREE.Sphere());
   const dir = camera.position.clone().sub(controls.target).normalize();
   const fov = THREE.MathUtils.degToRad(camera.fov / 2);
-  const dist = (sph.radius / Math.sin(Math.min(fov, Math.atan(Math.tan(fov) * camera.aspect)))) * 1.05;
+  const dist = (sph.radius / Math.sin(Math.min(fov, Math.atan(Math.tan(fov) * camera.aspect)))) * 1.15;
   controls.target.copy(sph.center);
   camera.position.copy(sph.center).addScaledVector(dir, dist);
 }
@@ -199,14 +237,27 @@ window.addEventListener('keydown', (e) => {
 });
 
 // ---------- Levý panel: sekce ----------
+const activeSections = () => (state.lib.open ? librarySections : sections);
+const selectedId = () => (state.lib.open ? `lib-${state.lib.item}` : state.selected);
+
 function renderSectionList() {
+  document.querySelector('#left h2').textContent = state.lib.open ? 'Knihovna modelů' : 'Sekce';
   const ul = document.getElementById('section-list');
-  ul.replaceChildren(...sections.map((s) => {
+  ul.replaceChildren(...activeSections().map((s) => {
     const li = document.createElement('li');
     const b = document.createElement('button');
     b.textContent = s.name;
-    b.className = s.id === state.selected ? 'active' : '';
-    b.onclick = () => { state.selected = s.id; renderSectionList(); renderProps(); };
+    b.className = s.id === selectedId() ? 'active' : '';
+    b.onclick = () => {
+      if (state.lib.open) {
+        state.lib.item = s.model.id;
+        state.lib.lengthCm = s.model.lengthCm;
+        rebuild();
+        frameModel();
+      } else state.selected = s.id;
+      renderSectionList();
+      renderProps();
+    };
     li.append(b);
     return li;
   }));
@@ -216,7 +267,7 @@ function renderSectionList() {
 let syncers = []; // funkce, které přepíšou zobrazené hodnoty podle stavu
 
 function renderProps() {
-  const section = sections.find((s) => s.id === state.selected);
+  const section = activeSections().find((s) => s.id === selectedId());
   document.getElementById('props-title').textContent = `Vlastnosti: ${section.name}`;
   const panel = document.getElementById('props');
   panel.replaceChildren();
@@ -226,12 +277,13 @@ function renderProps() {
     const wrap = document.createElement('div');
     wrap.className = 'prop';
     panel.append(wrap);
-    const store = p.store === 'state' ? state : p.store === 'exp' ? state.exp : state.values;
+    const store = { state, exp: state.exp, lib: state.lib }[p.store] ?? state.values;
 
     if (p.type === 'info') {
       wrap.className = 'prop info';
       wrap.id = p.id;
-      wrap.textContent = infoText();
+      wrap.textContent = p.id === 'remesh-info' ? infoText() : '';
+      if (p.id === 'lib-info') setTimeout(setLibInfo);
       continue;
     }
     if (p.type === 'button') {
@@ -254,6 +306,7 @@ function renderProps() {
       sel.value = store[p.key];
       sel.addEventListener('change', () => {
         if (p.key === 'preset') { loadPreset(sel.value); renderProps(); } else store[p.key] = sel.value;
+        if (p.store === 'lib') { rebuild(); return; }
         if (p.store === 'exp') {
           if (p.key === 'view' && sel.value === 'mesh') computeRemesh().catch(() => {});
           if (p.key === 'view' || p.key === 'wire') display();
@@ -330,11 +383,18 @@ async function runExport(format) {
     return;
   }
   try {
+    // V knihovně se exportuje jen prohlížený model pod svým názvem.
+    const label = state.lib.open ? currentParts[0].name : 'Postava';
     let parts = currentParts;
-    if (state.exp.content === 'mesh') parts = [(await computeRemesh()).mesh];
+    if (state.exp.content === 'mesh') {
+      const mesh = (await computeRemesh()).mesh;
+      mesh.name = label;
+      parts = [mesh];
+    }
     const ex = exporters[format];
-    const bytes = await ex.fn(parts, 'Postava');
-    const where = await saveFile(bytes, `postava.${format}`, ex.label, format);
+    const bytes = await ex.fn(parts, label);
+    const file = state.lib.open ? state.lib.item : 'postava';
+    const where = await saveFile(bytes, `${file}.${format}`, ex.label, format);
     if (where) say(`Uloženo: ${where}`);
   } catch (err) {
     console.error(err);
@@ -354,6 +414,19 @@ menuList.addEventListener('click', async (e) => {
     return;
   }
   runExport(action.replace('export-', ''));
+});
+
+// ---------- Knihovna (ikona knížky) ----------
+const libBtn = document.getElementById('library-btn');
+libBtn.addEventListener('click', () => {
+  state.lib.open = !state.lib.open;
+  libBtn.classList.toggle('active', state.lib.open);
+  libBtn.setAttribute('aria-pressed', state.lib.open);
+  rebuild();
+  renderSectionList();
+  renderProps();
+  frameModel();
+  say(state.lib.open ? 'Knihovna: model zobrazený samostatně' : '');
 });
 
 // ---------- Měnitelná šířka panelů ----------

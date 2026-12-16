@@ -24,6 +24,15 @@ a tloušťku mění posuvník „Tloušťka kloubů a kostí“. Stejná data
 popisují i vzdálenostní pole, takže kost funguje v retopologii i exportu.
 V sekci Nohy jde přepnout zpět na jednoduchý válec.
 
+### Knihovna procedurálních modelů
+
+Ikona knížky vpravo nahoře přepne do knihovny. Vlevo je seznam procedurálních
+modelů (zatím holenní kost), uprostřed se zobrazí samotný model. Vpravo jde
+měnit jeho délku, tloušťku a stranu těla, zobrazit modře průřezy, ze kterých
+model vzniká, a zkontrolovat rozměry v milimetrech. Model jde i samostatně
+převést na síť čtyřúhelníků a exportovat. Nový model se do knihovny přidá
+jedním řádkem v `src/sections/index.js`.
+
 ### Retopologie a export
 
 Sekce **Retopologie a export** spojí všechny části kostry do jednoho

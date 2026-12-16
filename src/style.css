@@ -88,3 +88,9 @@ button.action {
   background: var(--accent); color: #fff; font-weight: 600;
 }
 button.action:hover { filter: brightness(1.1); }
+#library-btn {
+  display: grid; place-items: center; width: 30px; height: 26px; padding: 0;
+  background: none; border: 1px solid transparent; border-radius: 4px; color: var(--muted); cursor: pointer;
+}
+#library-btn:hover { color: var(--ink); background: var(--line); }
+#library-btn.active { color: var(--accent); border-color: var(--accent); }
