@@ -68,12 +68,23 @@ tvoří zevní kotník, který sahá níž než vnitřní. V kolenním kloubu je
 čéška (plochá kost s hrotem dolů nad žlábkem stehenní kosti) a na holenní
 kosti dva menisky (vnitřní tvaru C, zevní téměř O), zvenku vysoké asi 6 mm.
 
+**Hrudní koš a rameno** (`src/bones/thorax.js`, `src/bones/shoulder.js`):
+12 párů žeber, každé od hlavičky u hrudního obratle přes konec příčného
+výběžku a úhel žebra obloukem dopředu. Žebra 1–7 se chrupavkou připojují
+k hrudní kosti (rukojeť, tělo, mečovitý výběžek), 8–10 k chrupavce nad sebou
+(žeberní oblouk), 11–12 jsou volná. Klíční kost tvaru S vede od rukojeti
+hrudní kosti k nadpažku lopatky. Lopatka leží na zadní straně hrudníku,
+má hřeben, nadpažek, zobákovitý výběžek a mělkou kloubní jamku, ve které
+sedí hlavice pažní kosti. Žena má menší hrudník, kratší hrudní kost a menší
+hlavici pažní kosti, dítě víc vodorovná žebra a kulatější hrudník.
+Žebra a klíční kosti jsou trubky podél hladké křivky (`tube` v `src/primitives.js`).
+
 V sekci Nohy jde přepnout zpět na jednoduché tvary (válce, koule, kvádr).
 
 ### Knihovna procedurálních modelů
 
 Ikona knížky vpravo nahoře přepne do knihovny. Vlevo je seznam procedurálních
-modelů (holenní, stehenní a lýtková kost, koleno a bérec, pánev s kyčelními klouby, celá páteř a jednotlivý obratel), uprostřed se zobrazí
+modelů (hrudní koš a ramena, holenní, stehenní a lýtková kost, koleno a bérec, pánev s kyčelními klouby, celá páteř a jednotlivý obratel), uprostřed se zobrazí
 samotný model. Vpravo jde měnit jeho velikost (u holenní kosti i tloušťku
 a stranu těla, u obratle výběr C1 až L5), zobrazit modře průřezy, ze kterých
 kost vzniká, a zkontrolovat rozměry v milimetrech. Model jde i samostatně
@@ -158,6 +169,8 @@ najdeš ji v `src-tauri\target\release\bundle\nsis`.
 | `src/bones/femur.js` | Tvar stehenní kosti |
 | `src/bones/pelvis.js` | Tvar pánve a kyčelní jamky |
 | `src/bones/knee.js` | Lýtková kost, čéška a menisky |
+| `src/bones/thorax.js` | Žebra, chrupavky a hrudní kost |
+| `src/bones/shoulder.js` | Hrudní kost, lopatka a pažní kost (tvar) |
 | `src/bones/shapes.js` | Společná tělesa pro kosti (destička, kapsle, elipsoid) |
 | `src/partmesh.worker.js` | Dopočítá jemné tvary obratlů na pozadí |
 | `src/sdf.js` | Vzdálenostní pole těles a jejich hladké spojení |

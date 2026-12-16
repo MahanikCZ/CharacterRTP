@@ -97,6 +97,7 @@ export function buildSpine({ top, l5 }, mm2m, z0 = 0, profile = SPINE_PROFILES.m
   const s = mm2m * f;
   const parts = [];
   let th7 = { y: l5, z: z0 };
+  const xf = []; // natočení a poloha každého obratle (pro napojení žeber)
   const place = (it) => {
     const y = it.y * cl + it.z * sl, z = -it.y * sl + it.z * cl;
     return [0, l5 + y * s, z0 + z * s];
@@ -106,6 +107,7 @@ export function buildSpine({ top, l5 }, mm2m, z0 = 0, profile = SPINE_PROFILES.m
     const rot = ((it.rot * Math.PI) / 180) - lean;
     if (it.type === 'vert') {
       if (it.i === 13) th7 = { y: c[1], z: c[2] };
+      xf[it.i] = { c, rot };
       parts.push(sdfPart(`Obratel_${VERTEBRA_NAMES[it.i]}`, 'vert', c, s, it.p, vertebraBounds(it.p), rot));
     } else {
       const name = it.i === 23 ? 'Plotenka_L5_S1' : `Plotenka_${VERTEBRA_NAMES[it.i]}_${VERTEBRA_NAMES[it.i + 1]}`;
@@ -123,6 +125,12 @@ export function buildSpine({ top, l5 }, mm2m, z0 = 0, profile = SPINE_PROFILES.m
   const cr = Math.cos(sacRot), sr = Math.sin(sacRot);
   parts.sacrumToWorld = (x, y, z) => [x * s, l5 + (y * cr - z * sr) * s, z0 + (y * sr + z * cr) * s];
   parts.th7 = th7;
+  // Bod obratle i (místní mm) ve světě (m).
+  parts.vertToWorld = (i, x, y, z) => {
+    const { c, rot } = xf[i], cr = Math.cos(rot), sr = Math.sin(rot);
+    return [c[0] + x * s, c[1] + (y * cr - z * sr) * s, c[2] + (y * sr + z * cr) * s];
+  };
+  parts.mmScale = s;
   return parts;
 }
 

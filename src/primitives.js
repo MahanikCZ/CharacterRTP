@@ -178,7 +178,8 @@ export function loftRings(shape, ts, seg = 64) {
  * @param center střed v metrech, mm2m kolik metrů je 1 mm tvaru (měřítko postavy)
  * @param params parametry tvaru v mm
  * @param box obálka v mm { min, max } (místní souřadnice)
- * @param rot náklon dopředu kolem osy X v radiánech (prohnutí páteře)
+ * @param rot náklon dopředu kolem osy X v radiánech (prohnutí páteře), nebo natočení
+ *   { ex, ey, ez }: místní osy X, Y, Z ve světě (jednotkové, navzájem kolmé)
  */
 const sdfCache = new Map();
 let requestFine = null; // funkce, která spočítá jemnou síť na pozadí (nastaví main.js)
@@ -193,8 +194,8 @@ export function sdfPart(name, type, center, mm2m, params, box, rot = 0) {
   const key = type + JSON.stringify(params);
   let local = sdfCache.get(key);
   if (!local) {
-    const shape = { t: type, c: [0, 0, 0], s: 1, rot: 0, p: params, min: box.min, max: box.max };
-    const fineCell = { disc: 1.5, femur: 2.0, pelvis: 2.5, fibula: 1.6, meniscus: 0.8 }[type] ?? 1.4;
+    const shape = { t: type, c: [0, 0, 0], s: 1, R: [1, 0, 0, 0, 1, 0, 0, 0, 1], p: params, min: box.min, max: box.max };
+    const fineCell = { disc: 1.5, femur: 2.0, pelvis: 2.5, fibula: 1.6, meniscus: 0.8, scapula: 1.6, humerus: 1.8, sternum: 1.4 }[type] ?? 1.4;
     if (requestFine) {
       // Hned hrubá síť (rychlá), jemná se dopočítá na pozadí a náhled se pak obnoví.
       local = remesh([shape], { cell: fineCell * 2.5, blend: 0, smooth: 1 });
@@ -205,9 +206,11 @@ export function sdfPart(name, type, center, mm2m, params, box, rot = 0) {
     sdfCache.set(key, local);
   }
   const c = arr(V(center));
-  const cr = Math.cos(rot), sr = Math.sin(rot);
-  // Místní → svět: náklon dopředu o úhel rot kolem osy X (osa Y se sklání k +Z).
-  const toWorld = (x, y, z) => [x, y * cr - z * sr, y * sr + z * cr];
+  // Místní → svět. Číslo = náklon dopředu kolem osy X (osa Y se sklání k +Z).
+  const ax = typeof rot === 'number'
+    ? { ex: [1, 0, 0], ey: [0, Math.cos(rot), Math.sin(rot)], ez: [0, -Math.sin(rot), Math.cos(rot)] } : rot;
+  const R = [...ax.ex, ...ax.ey, ...ax.ez];
+  const toWorld = (x, y, z) => [x * R[0] + y * R[3] + z * R[6], x * R[1] + y * R[4] + z * R[7], x * R[2] + y * R[5] + z * R[8]];
   const vertices = [], normals = [], faces = [];
   for (let i = 0; i < local.positions.length; i += 3) {
     const [x, y, z] = toWorld(local.positions[i] * mm2m, local.positions[i + 1] * mm2m, local.positions[i + 2] * mm2m);
@@ -222,7 +225,90 @@ export function sdfPart(name, type, center, mm2m, params, box, rot = 0) {
     const w = toWorld(bx * mm2m, by * mm2m, bz * mm2m);
     for (let i = 0; i < 3; i++) { min[i] = Math.min(min[i], c[i] + w[i]); max[i] = Math.max(max[i], c[i] + w[i]); }
   }
-  m.shape = { t: type, c, s: mm2m, rot, p: params, min, max };
+  m.shape = { t: type, c, s: mm2m, R, rot: typeof rot === 'number' ? rot : 0, p: params, min, max };
   return m;
 }
 export { vertebraBounds };
+
+/**
+ * Trubka podél hladké křivky (žebra, chrupavky, klíční kost).
+ * ctrl = řídicí body ve světě (m), radii = poloměry v řídicích bodech (m).
+ * Křivka je Catmull-Rom spline přes řídicí body, vzorkuje se asi po `step` m.
+ * Síť se staví přímo (kruhové průřezy, zaoblené konce), pro retopologii
+ * a export se tvar popíše jako řetěz kuželů (mesh.shape, typ 'tube').
+ */
+export function tube(name, ctrl, radii, { step = 0.006, seg = 12 } = {}) {
+  // Vzorky křivky a poloměrů.
+  const pts = [], rs = [];
+  const n = ctrl.length;
+  const get = (i) => ctrl[Math.max(0, Math.min(n - 1, i))];
+  const cr = (a, b, c, d, t) => {
+    const t2 = t * t, t3 = t2 * t;
+    return [0, 1, 2].map((k) => 0.5 * (2 * b[k] + (-a[k] + c[k]) * t + (2 * a[k] - 5 * b[k] + 4 * c[k] - d[k]) * t2 + (-a[k] + 3 * b[k] - 3 * c[k] + d[k]) * t3));
+  };
+  for (let i = 0; i < n - 1; i++) {
+    const a = get(i - 1), b = get(i), c = get(i + 1), d = get(i + 2);
+    const len = Math.hypot(c[0] - b[0], c[1] - b[1], c[2] - b[2]);
+    const m = Math.max(2, Math.ceil(len / step));
+    for (let j = 0; j < m; j++) {
+      const t = j / m;
+      pts.push(cr(a, b, c, d, t));
+      rs.push(radii[i] + (radii[i + 1] - radii[i]) * t);
+    }
+  }
+  pts.push([...ctrl[n - 1]]); rs.push(radii[n - 1]);
+  // Rámce podél křivky (paralelní přenos, aby se průřezy nekroutily).
+  const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+  const norm = (v) => { const l = Math.hypot(...v) || 1; return v.map((x) => x / l); };
+  const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const T = pts.map((p, i) => norm(sub(pts[Math.min(pts.length - 1, i + 1)], pts[Math.max(0, i - 1)])));
+  let N = norm(cross(T[0], Math.abs(T[0][1]) < 0.9 ? [0, 1, 0] : [1, 0, 0]));
+  const frames = [];
+  for (let i = 0; i < pts.length; i++) {
+    if (i > 0) { N = norm(sub(N, T[i].map((v) => v * dot(N, T[i])))); }
+    frames.push([N, cross(T[i], N)]);
+  }
+  const vertices = [], normals = [], faces = [];
+  const ring = (c, [nv, bv], r, axisShift = [0, 0, 0], shrink = 1) => {
+    const start = vertices.length;
+    for (let j = 0; j < seg; j++) {
+      const a = (2 * Math.PI * j) / seg;
+      const dir = [0, 1, 2].map((k) => nv[k] * Math.cos(a) * shrink + bv[k] * Math.sin(a) * shrink + axisShift[k]);
+      vertices.push([0, 1, 2].map((k) => c[k] + dir[k] * r));
+      normals.push(norm(dir));
+    }
+    return start;
+  };
+  const rings = [];
+  // Zaoblený začátek (polokoule ze 3 prstenců).
+  const capRings = (idx, sign) => {
+    const out = [];
+    for (const ang of [70, 45, 20]) {
+      const a = (ang * Math.PI) / 180;
+      out.push(ring(pts[idx], frames[idx], rs[idx], T[idx].map((v) => v * Math.sin(a) * sign / Math.cos(a) * Math.cos(a)), Math.cos(a)));
+    }
+    return out;
+  };
+  const c0 = capRings(0, -1);
+  const tip0 = vertices.length; vertices.push(pts[0].map((v, k) => v - T[0][k] * rs[0])); normals.push(T[0].map((v) => -v));
+  for (let i = 0; i < pts.length; i++) rings.push(ring(pts[i], frames[i], rs[i]));
+  const last = pts.length - 1;
+  const c1 = capRings(last, 1).reverse();
+  const tip1 = vertices.length; vertices.push(pts[last].map((v, k) => v + T[last][k] * rs[last])); normals.push(T[last]);
+  const all = [...c0, ...rings, ...c1];
+  const quad = (a, b) => { for (let j = 0; j < seg; j++) { const j1 = (j + 1) % seg; faces.push([a + j, a + j1, b + j1, b + j]); } };
+  for (let i = 0; i < all.length - 1; i++) quad(all[i], all[i + 1]);
+  // Špičky: trojúhelníky jako čtyřúhelníky se zdvojeným vrcholem by vadily, použijeme trojúhelníky.
+  for (let j = 0; j < seg; j++) { const j1 = (j + 1) % seg; faces.push([tip0, c0[0] + j1, c0[0] + j]); }
+  for (let j = 0; j < seg; j++) { const j1 = (j + 1) % seg; faces.push([tip1, c1[c1.length - 1] + j, c1[c1.length - 1] + j1]); }
+  const m = new Mesh({ name, vertices, faces, smooth: true, normals });
+  const flat = pts.flat();
+  const rmax = Math.max(...rs);
+  m.shape = {
+    t: 'tube', p: flat, r: rs,
+    min: [0, 1, 2].map((k) => Math.min(...pts.map((q) => q[k])) - rmax),
+    max: [0, 1, 2].map((k) => Math.max(...pts.map((q) => q[k])) + rmax),
+  };
+  return m;
+}

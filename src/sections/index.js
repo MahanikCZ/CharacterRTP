@@ -187,6 +187,27 @@ export const library = [
     ],
   },
   {
+    id: 'hrudnik', name: 'Hrudní koš a ramena', lengthCm: 0,
+    // Žebra, chrupavky, hrudní kost, hrudní obratle, klíční kosti, lopatky a horní část pažních kostí.
+    build: (lib) => {
+      const id = lib.profile ?? 'male';
+      return buildSkeleton(id, 'A', { ...PRESETS[id].values }, { tibia: 'organic' })
+        .filter((p) => /^(Zebro|Chrupavka|Hrudni_kost|Obratel_(Th|C7)|Plotenka_(Th|C7)|Klicni_kost|Lopatka|Pazni_kost)/.test(p.name));
+    },
+    info: (parts, lib) => {
+      const pr = PRESETS[lib.profile ?? 'male'];
+      const n = (re) => parts.filter((p) => re.test(p.name)).length;
+      return `${pr.label}. ${n(/^Zebro/) / 2} párů žeber: 7 pravých (chrupavkou k hrudní kosti), 3 nepravá ` +
+        '(k chrupavce nad sebou, žeberní oblouk) a 2 volná. Hrudní kost s rukojetí, tělem a mečovitým výběžkem, ' +
+        'klíční kosti tvaru S, lopatky s kloubní jamkou a hlavice pažních kostí. ' +
+        (lib.profile === 'female' ? 'Žena: menší hrudník, kratší hrudní kost, menší hlavice pažní kosti.'
+          : lib.profile === 'child6' ? 'Dítě: žebra víc vodorovná, hrudník kulatější.' : '');
+    },
+    props: [
+      { key: 'profile', label: 'Postava', type: 'select', store: 'lib', options: profileOptions },
+    ],
+  },
+  {
     id: 'panev', name: 'Pánev a kyčelní klouby', lengthCm: 0,
     // Pánev s kostí křížovou, posledními bederními obratli a stehenními kostmi,
     // vyříznutá z kostry zvolené postavy (A-pose, výchozí rozměry).

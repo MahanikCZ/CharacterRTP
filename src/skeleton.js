@@ -1,10 +1,23 @@
 import * as THREE from 'three';
-import { box, cylinder, ellipsoid, sphere, loftBone, sdfPart } from './primitives.js';
+import { box, cylinder, ellipsoid, sphere, loftBone, sdfPart, tube } from './primitives.js';
 import { TIBIA } from './bones/tibia.js';
 import { buildSpine, SPINE_PROFILES } from './bones/spine.js';
 import { FEMUR_PROFILES, femurBounds } from './bones/femur.js';
 import { pelvisLandmarks, pelvisBounds } from './bones/pelvis.js';
 import { FIBULA, fibulaBounds, patellaBounds, meniscusBounds } from './bones/knee.js';
+import { buildThorax, RIB_PROFILES } from './bones/thorax.js';
+import { scapulaBounds, humerusBounds } from './bones/shoulder.js';
+import { vertebraParams } from './bones/vertebra.js';
+
+// Pažní kost (mm šablony): délka od středu hlavice k lokti a poloměr hlavice.
+// Ženy mají hlavici menší (asi 41 mm proti 46 mm průměru), dítě relativně větší.
+const HUMERUS_PROFILES = {
+  male: { L: 316, hr: 23 },
+  female: { L: 316, hr: 21 },
+  child6: { L: 316, hr: 24 },
+};
+// Velikost lopatky vůči postavě (žena o něco menší).
+const SCAPULA_SCALE = { male: 1, female: 0.92, child6: 1 };
 import { PRESETS, SHARED } from './anatomy.js';
 
 /**
@@ -60,7 +73,18 @@ export function buildSkeleton(presetId, pose, v, opts = {}) {
   const cw = v.chestWidth * H, ch = v.chestHeight * H, cd = v.chestDepth * H;
   // Hrudní páteř je kvůli kyfóze vzadu; leží v zadní čtvrtině hrudníku (u Th7).
   const chestZ = spine.th7.z + 0.25 * cd;
-  parts.push(box('Hrudni_kos', vec(0, notchY - ch / 2, chestZ), [cw / 2, ch / 2, cd / 2]));
+  const organic = opts.tibia !== 'cylinder';
+  let thorax = null;
+  if (organic) {
+    // Hrudní koš: žebra, chrupavky a hrudní kost napojené na hrudní obratle.
+    thorax = buildThorax({
+      spine, mm2m, notchY, zF: chestZ + cd / 2, halfWidth: 0.88 * (cw / 2),
+      profile: RIB_PROFILES[presetId] ?? RIB_PROFILES.male,
+    });
+    parts.push(...thorax.parts);
+  } else {
+    parts.push(box('Hrudni_kos', vec(0, notchY - ch / 2, chestZ), [cw / 2, ch / 2, cd / 2]));
+  }
 
   // ---------- Ňadra (jen žena) ----------
   if (presetId === 'female' && v.breastDiameter) {
@@ -71,7 +95,6 @@ export function buildSkeleton(presetId, pose, v, opts = {}) {
   }
 
   // ---------- Pánev ----------
-  const organic = opts.tibia !== 'cylinder';
   const hipZ = zBody;
   // Stehenní kost: šablona v mm (hlavice v počátku, kolenní štěrbina o L níž).
   const thighLen = hipY - kneeY;
@@ -107,14 +130,42 @@ export function buildSkeleton(presetId, pose, v, opts = {}) {
     const n = vec(0, -1, 0).applyAxisAngle(Z, angle); // dlaň míří dolů (k zemi)
     const w = vec(0, 0, 1); // strana palce míří dopředu
 
-    const shoulder = vec((s * shoulderSpan) / 2, shoulderY, zBody);
+    // Ramenní kloub: u procedurálních kostí v rovině těl hrudních obratlů
+    // (lopatka leží na zadní straně hrudníku), jinak v rovině kloubů končetin.
+    const shoulderZ = organic ? spine.vertToWorld(9, 0, 0, 0)[2] + 0.006 * H : zBody;
+    const shoulder = vec((s * shoulderSpan) / 2, shoulderY, shoulderZ);
     const elbow = shoulder.clone().addScaledVector(u, v.upperArm * H);
     const wrist = elbow.clone().addScaledVector(u, v.forearm * H);
     const rS = 0.025 * H, rE = 0.020 * H, rW = 0.015 * H;
 
-    bone(`Klicni_kost_${side}`, vec(s * 0.012 * H, notchY, chestZ + cd / 2 - 0.01 * H), shoulder, 0.006 * H);
-    ball(`Rameno_${side}`, shoulder, rS);
-    bone(`Pazni_kost_${side}`, shoulder, elbow, 0.5 * (rS + rE) / 2);
+    if (organic) {
+      // Ramenní kloub: hlavice pažní kosti v kloubní jamce lopatky.
+      const hp = HUMERUS_PROFILES[presetId] ?? HUMERUS_PROFILES.male;
+      const L = v.upperArm * H, hScale = L / hp.L; // metry na mm šablony
+      const ex = n.clone().multiplyScalar(-s), ey = u.clone().multiplyScalar(-1);
+      const hum = { ...hp, side: s };
+      parts.push(sdfPart(`Pazni_kost_${side}`, 'humerus', shoulder.toArray(), hScale, hum, humerusBounds(hum),
+        { ex: ex.toArray(), ey: ey.toArray(), ez: [0, 0, 1] }));
+      // Lopatka: jamka kousek dovnitř od hlavice, vnitřní okraj na zadní straně žeber.
+      const sk = (SCAPULA_SCALE[presetId] ?? 1);
+      const G = [shoulder.x - s * (hp.hr * hScale + 0.002 * H / 1.755), shoulder.y, shoulder.z];
+      const p = vertebraParams(9);
+      const ribBack = spine.vertToWorld(9, s * p.tx, 0, -p.bd - p.pl - 14)[2] - 0.012 * H;
+      const dz = Math.max(30, (G[2] - ribBack) / (mm2m * sk));
+      const scp = { side: s, k: sk, dz: +dz.toFixed(1) };
+      parts.push(sdfPart(`Lopatka_${side}`, 'scapula', G, mm2m, scp, scapulaBounds(scp)));
+      // Klíční kost (tvar S): od rukojeti hrudní kosti k nadpažku lopatky.
+      const sc = (q) => [G[0] + s * q[0] * sk * mm2m, G[1] + q[1] * sk * mm2m, G[2] + q[2] * sk * (dz / 60) * mm2m];
+      const AC = sc([18, 40, -6]);
+      const SC = thorax.sternumToWorld(s * (thorax.sternum.mw + 4), -4, 2);
+      const lerp = (t, fwd, up) => [SC[0] + (AC[0] - SC[0]) * t, SC[1] + (AC[1] - SC[1]) * t + up * mm2m, SC[2] + (AC[2] - SC[2]) * t + fwd * mm2m];
+      parts.push(tube(`Klicni_kost_${side}`, [SC, lerp(0.3, 12, 4), lerp(0.62, 6, 6), lerp(0.85, -5, 5), AC],
+        [10, 7, 6, 6.5, 7.5].map((r) => r * mm2m * sk)));
+    } else {
+      bone(`Klicni_kost_${side}`, vec(s * 0.012 * H, notchY, chestZ + cd / 2 - 0.01 * H), shoulder, 0.006 * H);
+      ball(`Rameno_${side}`, shoulder, rS);
+      bone(`Pazni_kost_${side}`, shoulder, elbow, 0.5 * (rS + rE) / 2);
+    }
     ball(`Loket_${side}`, elbow, rE);
     bone(`Predlokti_${side}`, elbow, wrist, 0.5 * (rE + rW) / 2);
     ball(`Zapesti_${side}`, wrist, rW);

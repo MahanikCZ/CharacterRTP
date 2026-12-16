@@ -3,9 +3,11 @@ import { vertebraDistance, discDistance, sacrumDistance } from './bones/vertebra
 import { femurDistance } from './bones/femur.js';
 import { pelvisDistance } from './bones/pelvis.js';
 import { fibulaDistance, patellaDistance, meniscusDistance } from './bones/knee.js';
+import { sternumDistance, scapulaDistance, humerusDistance } from './bones/shoulder.js';
 
 const MM_SHAPES = { vert: vertebraDistance, disc: discDistance, sacrum: sacrumDistance, femur: femurDistance, pelvis: pelvisDistance,
-  fibula: fibulaDistance, patella: patellaDistance, meniscus: meniscusDistance };
+  fibula: fibulaDistance, patella: patellaDistance, meniscus: meniscusDistance,
+  sternum: sternumDistance, scapula: scapulaDistance, humerus: humerusDistance };
 
 /**
  * Vzdálenostní pole (SDF) těles postavy. Pro bod v prostoru vrací vzdálenost
@@ -29,6 +31,8 @@ export function prepareShapes(shapes, blend) {
       p.sphere = s.r[0] === s.r[1] && s.r[1] === s.r[2];
       p.min = [0, 1, 2].map((i) => s.c[i] - s.r[i]);
       p.max = [0, 1, 2].map((i) => s.c[i] + s.r[i]);
+    } else if (s.t === 'tube') {
+      p.size = Math.min(...s.r);
     } else if (MM_SHAPES[s.t]) {
       // Obratle a spol.: obálka je spočtená předem, nejtenčí část asi 2,5 mm.
       p.size = 2.5 * s.s;
@@ -52,12 +56,14 @@ export function prepareShapes(shapes, blend) {
 /** Vzdálenost bodu (x, y, z) k jednomu tělesu. */
 export function shapeDistance(s, x, y, z) {
   const mmFn = MM_SHAPES[s.t];
-  // Tvary v mm: s = metry na mm, rot = náklon dopředu kolem osy X (radiány),
-  // podle prohnutí páteře. Bod se převede do místních souřadnic tvaru.
+  // Tvary v mm: s = metry na mm, R = natočení (sloupce: místní osy X, Y, Z ve světě).
+  // Bod se převede do místních souřadnic tvaru (R je ortonormální, inverze = transpozice).
   if (mmFn) {
-    const dy = y - s.c[1], dz = z - s.c[2], cr = Math.cos(s.rot || 0), sr = Math.sin(s.rot || 0);
-    return mmFn(s.p, (x - s.c[0]) / s.s, (dy * cr + dz * sr) / s.s, (dz * cr - dy * sr) / s.s) * s.s;
+    const dx = x - s.c[0], dy = y - s.c[1], dz = z - s.c[2], R = s.R;
+    return mmFn(s.p, (dx * R[0] + dy * R[1] + dz * R[2]) / s.s, (dx * R[3] + dy * R[4] + dz * R[5]) / s.s,
+      (dx * R[6] + dy * R[7] + dz * R[8]) / s.s) * s.s;
   }
+  if (s.t === 'tube') return tubeDistance(s, x, y, z);
   if (s.t === 'ell') {
     const dx = x - s.c[0], dy = y - s.c[1], dz = z - s.c[2];
     if (s.sphere) return Math.sqrt(dx * dx + dy * dy + dz * dz) - s.r[0];
@@ -117,4 +123,22 @@ export function bodyDistance(list, x, y, z) {
     d = d === Infinity ? di : smin(d, di, s.k);
   }
   return d;
+}
+
+/** Trubka (žebro, chrupavka, klíční kost): řetěz kuželů s plynule se měnícím poloměrem. */
+function tubeDistance(s, x, y, z) {
+  const P = s.p, r = s.r;
+  let best = 1e9;
+  for (let i = 0; i < r.length - 1; i++) {
+    const ax = P[3 * i], ay = P[3 * i + 1], az = P[3 * i + 2];
+    const bx = P[3 * i + 3] - ax, by = P[3 * i + 4] - ay, bz = P[3 * i + 5] - az;
+    const px = x - ax, py = y - ay, pz = z - az;
+    // Rychlý odhad: bod daleko od úsečky přeskočit.
+    const l2 = bx * bx + by * by + bz * bz || 1e-12;
+    const h = Math.min(1, Math.max(0, (px * bx + py * by + pz * bz) / l2));
+    const qx = px - bx * h, qy = py - by * h, qz = pz - bz * h;
+    const d = Math.sqrt(qx * qx + qy * qy + qz * qz) - (r[i] + (r[i + 1] - r[i]) * h);
+    if (d < best) best = d;
+  }
+  return best;
 }
