@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Character RTP</title>
+  <link rel="icon" href="data:," />
+  <link rel="stylesheet" href="/src/style.css" />
+</head>
+<body>
+  <header id="menubar">
+    <div class="menu">
+      <button class="menu-btn" id="menu-file">Soubor</button>
+      <div class="menu-list" id="menu-file-list" hidden>
+        <button data-action="new">Nový</button>
+        <button disabled title="Přijde později">Otevřít…</button>
+        <hr />
+        <button data-action="export-glb">Exportovat GLB (.glb)</button>
+        <button data-action="export-gltf">Exportovat glTF (.gltf)</button>
+        <button data-action="export-obj">Exportovat OBJ (.obj)</button>
+      </div>
+    </div>
+    <span class="app-name">Character RTP</span>
+    <span id="status" role="status"></span>
+  </header>
+
+  <main id="layout">
+    <aside id="left" class="panel">
+      <h2>Sekce</h2>
+      <ul id="section-list"></ul>
+    </aside>
+    <div class="splitter" data-side="left" title="Táhni pro změnu šířky"></div>
+    <section id="viewport">
+      <canvas id="view"></canvas>
+      <div id="dims"></div>
+      <button id="frame" title="Klávesa F">Vycentrovat pohled</button>
+      <div id="hint">Levé tlačítko: otáčet · Pravé: posouvat · Kolečko: přiblížit</div>
+    </section>
+    <div class="splitter" data-side="right" title="Táhni pro změnu šířky"></div>
+    <aside id="right" class="panel">
+      <h2 id="props-title">Vlastnosti</h2>
+      <div id="props"></div>
+    </aside>
+  </main>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
