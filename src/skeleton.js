@@ -4,6 +4,7 @@ import { TIBIA } from './bones/tibia.js';
 import { buildSpine, SPINE_PROFILES } from './bones/spine.js';
 import { FEMUR_PROFILES, femurBounds } from './bones/femur.js';
 import { pelvisLandmarks, pelvisBounds } from './bones/pelvis.js';
+import { FIBULA, fibulaBounds, patellaBounds, meniscusBounds } from './bones/knee.js';
 import { PRESETS, SHARED } from './anatomy.js';
 
 /**
@@ -169,6 +170,15 @@ export function buildSkeleton(presetId, pose, v, opts = {}) {
       // Stehenní kost s hlavicí v kyčelní jamce a kondyly na kolenní štěrbině.
       const fp = { ...femP, side: s };
       parts.push(sdfPart(`Stehenni_kost_${side}`, 'femur', [x, hipY, zBody], femScale, fp, femurBounds(fp)));
+      // Kolenní kloub: čéška před žlábkem stehenní kosti a menisky na holenní kosti.
+      const pat = { w: 22, h: 23, t: 11 };
+      parts.push(sdfPart(`Cecka_${side}`, 'patella', [x + s * 2 * femScale, kneeY + 38 * femScale, zBody + 34 * femScale],
+        femScale, pat, patellaBounds(pat)));
+      const men = { side: s, cx: femP.bic * 0.52, R: 14, wid: 9, h: 6 };
+      parts.push(sdfPart(`Menisky_${side}`, 'meniscus', [x, kneeY, zBody], femScale, men, meniscusBounds(men)));
+      // Lýtková kost na zevní straně bérce (šablona pro bérec 423 mm).
+      const fib = { ...FIBULA, side: s };
+      parts.push(sdfPart(`Lytkova_kost_${side}`, 'fibula', [x, kneeY, zBody], (kneeY - ankleY) / FIBULA.L, fib, fibulaBounds(fib)));
     } else {
       ball(`Kycel_${side}`, hip, rH);
       bone(`Stehenni_kost_${side}`, hip, knee, 0.5 * (rH + rK) / 2);

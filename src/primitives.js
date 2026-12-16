@@ -194,7 +194,7 @@ export function sdfPart(name, type, center, mm2m, params, box, rot = 0) {
   let local = sdfCache.get(key);
   if (!local) {
     const shape = { t: type, c: [0, 0, 0], s: 1, rot: 0, p: params, min: box.min, max: box.max };
-    const fineCell = { disc: 1.5, femur: 2.0, pelvis: 2.5 }[type] ?? 1.4;
+    const fineCell = { disc: 1.5, femur: 2.0, pelvis: 2.5, fibula: 1.6, meniscus: 0.8 }[type] ?? 1.4;
     if (requestFine) {
       // Hned hrubá síť (rychlá), jemná se dopočítá na pozadí a náhled se pak obnoví.
       local = remesh([shape], { cell: fineCell * 2.5, blend: 0, smooth: 1 });

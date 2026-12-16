@@ -3,6 +3,7 @@ import { loftBone, sdfPart } from '../primitives.js';
 import { buildSpineNatural, spineNaturalLengthMm, SPINE_PROFILES } from '../bones/spine.js';
 import { VERTEBRA_NAMES, vertebraParams, vertebraBounds } from '../bones/vertebra.js';
 import { FEMUR_PROFILES, femurBounds } from '../bones/femur.js';
+import { FIBULA, fibulaBounds } from '../bones/knee.js';
 import { buildSkeleton } from '../skeleton.js';
 import { PRESETS } from '../anatomy.js';
 
@@ -153,6 +154,36 @@ export const library = [
       { key: 'profile', label: 'Postava', type: 'select', store: 'lib', options: profileOptions },
       { key: 'lengthCm', label: 'Délka stehenní kosti', unit: 'cm', min: 20, max: 60, step: 0.1, store: 'lib' },
       sideProp,
+    ],
+  },
+  {
+    id: 'fibula', name: 'Lýtková kost (fibula)', lengthCm: 42.3,
+    build: (lib) => {
+      const fp = { ...FIBULA, side: lib.side === 'L' ? 1 : -1 };
+      const L = lib.lengthCm / 100;
+      return [sdfPart(`Lytkova_kost_${lib.side}`, 'fibula', [0, L, 0], L / FIBULA.L, fp, fibulaBounds(fp))];
+    },
+    info: (parts, lib) => `Délka bérce (kolenní štěrbina – kotník) ${mm(lib.lengthCm)} cm. ` +
+      `Hlavice asi 2 cm pod kloubní plochou holenní kosti, dřík průměru asi ${mm(13 * lib.lengthCm / 42.3)} mm, ` +
+      `zevní kotník sahá asi ${mm(3 * lib.lengthCm / 42.3)} cm pod kotník. ${parts[0].vertices.length.toLocaleString('cs-CZ')} vrcholů.`,
+    props: [
+      { key: 'lengthCm', label: 'Délka bérce', unit: 'cm', min: 20, max: 60, step: 0.1, store: 'lib' },
+      sideProp,
+    ],
+  },
+  {
+    id: 'koleno', name: 'Koleno a bérec', lengthCm: 0,
+    // Levá noha zvolené postavy: stehenní, holenní a lýtková kost, čéška a menisky.
+    build: (lib) => {
+      const id = lib.profile ?? 'male';
+      return buildSkeleton(id, 'A', { ...PRESETS[id].values }, { tibia: 'organic' })
+        .filter((p) => /^(Stehenni_kost|Holenni_kost|Lytkova_kost|Cecka|Menisky)_L$/.test(p.name));
+    },
+    info: (parts, lib) => `${PRESETS[lib.profile ?? 'male'].label}, levá noha. Kolenní kloub: kondyly stehenní kosti ` +
+      'sedí na holenní kosti, mezi nimi jsou menisky (vnitřní tvaru C, zevní téměř O), vpředu čéška. ' +
+      'Lýtková kost leží zevně vzadu, nahoře se dotýká holenní kosti a dole tvoří zevní kotník.',
+    props: [
+      { key: 'profile', label: 'Postava', type: 'select', store: 'lib', options: profileOptions },
     ],
   },
   {

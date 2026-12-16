@@ -62,12 +62,18 @@ z rozměrů postavy (šířka pánve, vzdálenost kyčlí, výška pánve) a li�
 pro muže a ženu: ženská pánev je širší a nižší, sedací hrboly jsou dál od
 sebe a podsponový úhel je tupý.
 
+**Lýtková kost a koleno** (`src/bones/knee.js`): lýtková kost leží zevně
+vzadu na bérci, hlavice je asi 2 cm pod kloubní plochou holenní kosti a dole
+tvoří zevní kotník, který sahá níž než vnitřní. V kolenním kloubu je vpředu
+čéška (plochá kost s hrotem dolů nad žlábkem stehenní kosti) a na holenní
+kosti dva menisky (vnitřní tvaru C, zevní téměř O), zvenku vysoké asi 6 mm.
+
 V sekci Nohy jde přepnout zpět na jednoduché tvary (válce, koule, kvádr).
 
 ### Knihovna procedurálních modelů
 
 Ikona knížky vpravo nahoře přepne do knihovny. Vlevo je seznam procedurálních
-modelů (holenní kost, stehenní kost, pánev s kyčelními klouby, celá páteř a jednotlivý obratel), uprostřed se zobrazí
+modelů (holenní, stehenní a lýtková kost, koleno a bérec, pánev s kyčelními klouby, celá páteř a jednotlivý obratel), uprostřed se zobrazí
 samotný model. Vpravo jde měnit jeho velikost (u holenní kosti i tloušťku
 a stranu těla, u obratle výběr C1 až L5), zobrazit modře průřezy, ze kterých
 kost vzniká, a zkontrolovat rozměry v milimetrech. Model jde i samostatně
@@ -151,6 +157,7 @@ najdeš ji v `src-tauri\target\release\bundle\nsis`.
 | `src/bones/spine.js` | Složení páteře z obratlů a plotének, prohnutí do S |
 | `src/bones/femur.js` | Tvar stehenní kosti |
 | `src/bones/pelvis.js` | Tvar pánve a kyčelní jamky |
+| `src/bones/knee.js` | Lýtková kost, čéška a menisky |
 | `src/bones/shapes.js` | Společná tělesa pro kosti (destička, kapsle, elipsoid) |
 | `src/partmesh.worker.js` | Dopočítá jemné tvary obratlů na pozadí |
 | `src/sdf.js` | Vzdálenostní pole těles a jejich hladké spojení |
