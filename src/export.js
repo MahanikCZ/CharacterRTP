@@ -2,41 +2,59 @@ import * as THREE from 'three';
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
 
 /**
- * Připraví čistou scénu jen s modelem postavy (bez mřížky, os a hran),
- * aby export obsahoval jen to, co patří do hry. Jednotky: 1 = 1 metr, osa Y nahoru.
+ * Připraví čistou scénu jen s částmi postavy (bez mřížky, os a hran).
+ * Každá část (Kvadr, Koule, …) je samostatný objekt, v Godotu i Blenderu
+ * se zobrazí jako samostatný uzel. Jednotky: 1 = 1 metr, osa Y nahoru.
  */
-function exportScene(mesh, name) {
+function exportScene(parts, name) {
   const scene = new THREE.Scene();
+  const root = new THREE.Group();
+  root.name = name;
   const material = new THREE.MeshStandardMaterial({ name: 'Material', color: 0xb8bec9, roughness: 0.6 });
-  const obj = new THREE.Mesh(mesh.toBufferGeometry(), material);
-  obj.name = name;
-  scene.add(obj);
+  for (const part of parts) {
+    const obj = new THREE.Mesh(part.toBufferGeometry(), material);
+    obj.name = part.name;
+    root.add(obj);
+  }
+  scene.add(root);
   return scene;
 }
 
-export async function toGLB(mesh, name) {
-  const data = await new GLTFExporter().parseAsync(exportScene(mesh, name), { binary: true });
+export async function toGLB(parts, name) {
+  const data = await new GLTFExporter().parseAsync(exportScene(parts, name), { binary: true });
   return new Uint8Array(data);
 }
 
-export async function toGLTF(mesh, name) {
-  const json = await new GLTFExporter().parseAsync(exportScene(mesh, name), { binary: false });
+export async function toGLTF(parts, name) {
+  const json = await new GLTFExporter().parseAsync(exportScene(parts, name), { binary: false });
   return new TextEncoder().encode(JSON.stringify(json, null, 2));
 }
 
 /**
- * OBJ píšeme sami: zachová přesně síť z editoru (u kvádru 8 vrcholů a 6
- * čtyřúhelníkových ploch), takže v Blenderu uvidíš stejnou topologii.
+ * OBJ píšeme sami: zachová přesně síť z editoru (čtyřúhelníky zůstanou
+ * čtyřúhelníky), každá část je samostatný objekt a má správné normály
+ * (kvádr ostré hrany, koule hladká).
  */
-export function toOBJ(mesh, name) {
+export function toOBJ(parts) {
   const r = (n) => +n.toFixed(6);
-  const lines = [
-    '# Character RTP – export OBJ (jednotky: metry, osa Y nahoru)',
-    `o ${name}`,
-    ...mesh.vertices.map((v) => `v ${v.map(r).join(' ')}`),
-    's off',
-    ...mesh.faces.map((f) => `f ${f.map((i) => i + 1).join(' ')}`),
-    '',
-  ];
+  const lines = ['# Character RTP – export OBJ (jednotky: metry, osa Y nahoru)'];
+  let vOffset = 0, nOffset = 0;
+  for (const m of parts) {
+    lines.push(`o ${m.name}`);
+    lines.push(...m.vertices.map((v) => `v ${v.map(r).join(' ')}`));
+    if (m.smooth) {
+      lines.push(...m.vertexNormals().map((n) => `vn ${r(n.x)} ${r(n.y)} ${r(n.z)}`));
+      lines.push('s 1');
+      lines.push(...m.faces.map((f) => `f ${f.map((i) => `${i + 1 + vOffset}//${i + 1 + nOffset}`).join(' ')}`));
+      nOffset += m.vertices.length;
+    } else {
+      lines.push(...m.faces.map((f) => { const n = m.faceNormal(f); return `vn ${r(n.x)} ${r(n.y)} ${r(n.z)}`; }));
+      lines.push('s off');
+      lines.push(...m.faces.map((f, k) => `f ${f.map((i) => `${i + 1 + vOffset}//${k + 1 + nOffset}`).join(' ')}`));
+      nOffset += m.faces.length;
+    }
+    vOffset += m.vertices.length;
+  }
+  lines.push('');
   return new TextEncoder().encode(lines.join('\n'));
 }

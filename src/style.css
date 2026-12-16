@@ -72,6 +72,10 @@ button { font: inherit; color: inherit; }
   width: 100%; padding: 4px 6px; background: var(--bg); color: var(--ink);
   border: 1px solid var(--line); border-radius: 4px; font: inherit;
 }
+.prop select {
+  width: 100%; padding: 6px; background: var(--bg); color: var(--ink);
+  border: 1px solid var(--line); border-radius: 4px; font: inherit;
+}
 .prop .axis { color: var(--muted); font-size: 12px; }
 #frame {
   position: absolute; top: 10px; right: 10px; padding: 6px 10px; border-radius: 4px;

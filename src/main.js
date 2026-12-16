@@ -1,12 +1,12 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { sections } from './sections/index.js';
+import { sections, buildModel } from './sections/index.js';
 import { toGLB, toGLTF, toOBJ } from './export.js';
 import { saveFile } from './save.js';
 
 // ---------- Stav aplikace ----------
 const state = {
-  selected: sections[0].id,
+  selected: 'box',
   values: {}, // values[sectionId][propKey]
 };
 function resetValues() {
@@ -41,26 +41,36 @@ const grid = new THREE.GridHelper(20, 20, 0x5a606d, 0x3d414b); // čtverec = 1 m
 scene.add(grid);
 scene.add(new THREE.AxesHelper(1.5)); // červená X, zelená Y, modrá Z
 
-const material = new THREE.MeshStandardMaterial({ color: 0xb8bec9, roughness: 0.6, metalness: 0 });
-const model = new THREE.Mesh(new THREE.BufferGeometry(), material);
-const edges = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0x1a1c20 }));
-scene.add(model, edges);
+// polygonOffset: hrany se nekreslí přerušovaně přes plochy.
+const material = new THREE.MeshStandardMaterial({
+  color: 0xb8bec9, roughness: 0.6, metalness: 0, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1,
+});
+const edgeMaterial = new THREE.LineBasicMaterial({ color: 0x1a1c20 });
+const modelGroup = new THREE.Group();
+scene.add(modelGroup);
+const bounds = new THREE.Box3();
 
-let currentMesh = null;
+let currentParts = [];
 function rebuild() {
-  const section = currentSection();
-  const values = state.values[section.id];
-  currentMesh = section.build(values);
-  model.geometry.dispose();
-  edges.geometry.dispose();
-  model.geometry = currentMesh.toBufferGeometry();
-  edges.geometry = currentMesh.toEdgesGeometry();
-  // Mřížka vždy pod spodní plochou kvádru.
-  grid.position.y = model.geometry.boundingBox.min.y - 0.001;
+  currentParts = buildModel(state.values);
+  for (const obj of [...modelGroup.children]) {
+    obj.geometry.dispose();
+    modelGroup.remove(obj);
+  }
+  for (const part of currentParts) {
+    modelGroup.add(new THREE.Mesh(part.toBufferGeometry(), material));
+    // Hrany kreslíme jen u částí s ostrými hranami (u koule by byla vidět síť).
+    if (!part.smooth) modelGroup.add(new THREE.LineSegments(part.toEdgesGeometry(), edgeMaterial));
+  }
+  bounds.setFromObject(modelGroup);
+  // Mřížka vždy pod nejnižším bodem modelu.
+  grid.position.y = bounds.min.y - 0.001;
+  const size = bounds.getSize(new THREE.Vector3());
   const fmt = (n) => n.toLocaleString('cs-CZ', { maximumFractionDigits: 2 });
+  const count = (key) => currentParts.reduce((n, p) => n + p[key].length, 0);
   document.getElementById('dims').textContent =
-    section.props.map((p) => `${p.label} ${fmt(values[p.key])} ${p.unit}`).join(' · ') +
-    `  |  ${currentMesh.vertices.length} vrcholů, ${currentMesh.edges.length} hran, ${currentMesh.faces.length} ploch`;
+    `Celkem: X ${fmt(size.x)} × Y ${fmt(size.y)} × Z ${fmt(size.z)} m  |  ` +
+    `${count('vertices')} vrcholů, ${count('edges')} hran, ${count('faces')} ploch`;
 }
 
 function resize() {
@@ -78,7 +88,7 @@ renderer.setAnimationLoop(() => {
 
 // Vycentrovat kameru na celý model (tlačítko nebo klávesa F).
 function frameModel() {
-  const sphere = model.geometry.boundingSphere;
+  const sphere = bounds.getBoundingSphere(new THREE.Sphere());
   const dir = camera.position.clone().sub(controls.target).normalize();
   const dist = sphere.radius / Math.sin(THREE.MathUtils.degToRad(camera.fov / 2)) * 1.15;
   controls.target.copy(sphere.center);
@@ -98,7 +108,7 @@ function renderSectionList() {
       const b = document.createElement('button');
       b.textContent = s.name;
       b.className = s.id === state.selected ? 'active' : '';
-      b.onclick = () => { state.selected = s.id; renderSectionList(); renderProps(); rebuild(); };
+      b.onclick = () => { state.selected = s.id; renderSectionList(); renderProps(); };
       li.append(b);
       return li;
     }),
@@ -114,6 +124,17 @@ function renderProps() {
   for (const p of section.props) {
     const wrap = document.createElement('div');
     wrap.className = 'prop';
+    box.append(wrap);
+    if (p.type === 'select') {
+      wrap.innerHTML = '<label><span></span></label><select></select>';
+      wrap.querySelector('label span').textContent = p.label;
+      const sel = wrap.querySelector('select');
+      sel.setAttribute('aria-label', p.label);
+      for (const o of p.options) sel.append(new Option(o.label, o.value));
+      sel.value = state.values[section.id][p.key];
+      sel.addEventListener('change', () => { state.values[section.id][p.key] = sel.value; rebuild(); });
+      continue;
+    }
     wrap.innerHTML = `
       <label><span></span><span class="axis"></span></label>
       <div class="row">
@@ -121,7 +142,7 @@ function renderProps() {
         <input type="number" />
       </div>`;
     wrap.querySelector('label span').textContent = `${p.label} (${p.unit})`;
-    wrap.querySelector('.axis').textContent = `osa ${p.axis}`;
+    wrap.querySelector('.axis').textContent = p.axis?.length === 1 ? `osa ${p.axis}` : (p.axis ?? '');
     const [range, num] = wrap.querySelectorAll('input');
     for (const el of [range, num]) Object.assign(el, { min: p.min, max: p.max, step: p.step });
     range.value = num.value = state.values[section.id][p.key];
@@ -139,7 +160,6 @@ function renderProps() {
     range.addEventListener('input', () => apply(range.value, range));
     num.addEventListener('input', () => { if (num.value !== '') apply(num.value, num); });
     num.addEventListener('change', () => apply(num.value === '' ? p.default : num.value, null));
-    box.append(wrap);
   }
 }
 
@@ -176,7 +196,7 @@ menuList.addEventListener('click', async (e) => {
   }
   try {
     const name = 'postava';
-    const bytes = await ex.fn(currentMesh, name);
+    const bytes = await ex.fn(currentParts, name);
     const where = await saveFile(bytes, `${name}.${ex.ext}`, ex.label, ex.ext);
     if (where) say(`Uloženo: ${where}`);
   } catch (err) {

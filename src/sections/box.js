@@ -4,15 +4,15 @@ import { Mesh } from '../mesh.js';
  * Sekce „Kvádr“. Každá sekce je samostatný modul:
  *  - id, name: identifikace a název v levém panelu
  *  - props: definice vlastností (pravý panel se z nich vygeneruje sám)
- *  - build(values): vytvoří síť z aktuálních hodnot
+ *  - build(values, all): vytvoří síť z hodnot (all = hodnoty všech sekcí)
  */
 export default {
   id: 'box',
   name: 'Kvádr',
   props: [
     { key: 'length', label: 'Délka', axis: 'Z', min: 0.1, max: 10, step: 0.01, default: 2, unit: 'm' },
-    { key: 'width',  label: 'Šířka', axis: 'X', min: 0.1, max: 5,  step: 0.01, default: 1, unit: 'm' },
-    { key: 'depth',  label: 'Hloubka', axis: 'Y', min: 0.1, max: 5,  step: 0.01, default: 1, unit: 'm' },
+    { key: 'width', label: 'Šířka', axis: 'X', min: 0.1, max: 5, step: 0.01, default: 1, unit: 'm' },
+    { key: 'depth', label: 'Hloubka (výška)', axis: 'Y', min: 0.1, max: 5, step: 0.01, default: 1, unit: 'm' },
   ],
 
   build({ length, width, depth }) {
@@ -31,6 +31,6 @@ export default {
       [4, 5, 7, 6], // +Z koncová plocha
       [1, 0, 2, 3], // -Z koncová plocha
     ];
-    return new Mesh(vertices, faces);
+    return new Mesh({ name: 'Kvadr', vertices, faces });
   },
 };

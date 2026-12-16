@@ -1,8 +1,13 @@
 # Character RTP
 
 Desktopová aplikace pro Windows na tvorbu herních postav (Tauri + Three.js).
-Teď obsahuje první prototyp: procedurální kvádr se třemi posuvníky
-(Délka, Šířka, Hloubka) a export do glTF/GLB a OBJ.
+Teď obsahuje prototyp se třemi sekcemi a export do glTF/GLB a OBJ:
+
+- **Celkové**: Velikost zvětší celý model rovnoměrně ve všech osách.
+- **Kvádr**: Délka (Z), Šířka (X), Hloubka neboli výška (Y).
+- **Koule**: vždy přesně přiléhá k vybrané boční ploše kvádru, výchozí výška
+  jejího středu je 3/4 výšky kvádru. Nastavuje se Průměr a posun nahoru/dolů
+  a do strany (bod dotyku nikdy neopustí plochu).
 
 ## Nejjednodušší cesta: stáhnout hotovou instalačku
 
@@ -42,13 +47,16 @@ najdeš ji v `src-tauri\target\release\bundle\nsis`.
 - Vpravo posuvníky a číselná pole. Model se mění okamžitě.
 - Menu **Soubor → Exportovat**: GLB, glTF nebo OBJ.
   Jednotky jsou metry, osa Y míří nahoru (standard glTF, Godot i Blender).
+  Kvádr a koule jsou v exportu samostatné objekty („Kvadr“, „Koule“).
 
 ## Struktura projektu
 
 | Soubor | Co dělá |
 |---|---|
+| `src/sections/global.js` | Sekce „Celkové“: velikost celého modelu |
 | `src/sections/box.js` | Sekce „Kvádr“: vlastnosti a výpočet sítě |
-| `src/sections/index.js` | Seznam sekcí, sem se přidávají nové |
+| `src/sections/sphere.js` | Sekce „Koule“: přilehlá koule na ploše kvádru |
+| `src/sections/index.js` | Seznam sekcí a sestavení celého modelu |
 | `src/mesh.js` | Síť (vrcholy, hrany, plochy) a převod pro Three.js |
 | `src/export.js` | Export GLB, glTF a OBJ |
 | `src/main.js` | Okno: 3D náhled, panely, menu |
