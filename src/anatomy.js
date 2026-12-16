@@ -4,6 +4,12 @@
  *  - prsty ruky jsou poměry k délce ruky (R), prsty nohy k délce chodidla (CH),
  *  - heightCm je výška v centimetrech, shinThighRatio a jointScale jsou čisté poměry.
  * Rozmezí [min, max] jsou „realistická“ (pokrývají asi 99 % lidí).
+ *
+ * notchToNipple je SVISLÝ pokles bradavky pod jamkou hrudní kosti. Klinická
+ * míra jamka–bradavka (0.130 H, 21 cm) se měří šikmo po kůži, přes stranu
+ * a přes vyklenutí prsu. Po odečtení bočního posunu (polovina rozestupu
+ * bradavek, 0.064 H) a vyklenutí zbude svisle asi 0.100 H, takže bradavka
+ * leží asi v 0.715 H. To odpovídá výšce hrudního bodu (bustpoint) u žen.
  */
 
 export const PRESETS = {
@@ -34,7 +40,7 @@ export const PRESETS = {
       pelvisWidth: 0.153, pelvisHeight: 0.110, pelvisDepth: 0.100, hipJointSpan: 0.105,
       upperArm: 0.178, forearm: 0.142, hand: 0.108, middleFinger: 0.51,
       hipHeight: 0.525, shinThighRatio: 0.98, foot: 0.150, bigToe: 0.24,
-      breastDiameter: 0.070, notchToNipple: 0.130, nippleSpan: 0.128,
+      breastDiameter: 0.070, notchToNipple: 0.100, nippleSpan: 0.128,
       jointScale: 1,
     },
     fixed: { shoulderJointSpan: 0.190, ankleHeight: 0.039, spineBottom: 0.580, chinBelowSkullBase: 0.015 },
@@ -44,7 +50,7 @@ export const PRESETS = {
       forearm: [0.128, 0.156], hand: [0.097, 0.120], shinThighRatio: [0.90, 1.04],
       foot: [0.137, 0.163], chestWidth: [0.140, 0.172], chestDepth: [0.092, 0.120],
       hipJointSpan: [0.095, 0.115],
-      breastDiameter: [0.051, 0.093], notchToNipple: [0.105, 0.165], nippleSpan: [0.100, 0.155],
+      breastDiameter: [0.051, 0.093], notchToNipple: [0.080, 0.125], nippleSpan: [0.100, 0.155],
     },
   },
   child6: {

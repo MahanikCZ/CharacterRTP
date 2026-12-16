@@ -28,7 +28,7 @@ export const sections = [
       { key: 'pelvisWidth', label: 'Pánev: šířka', base: 'H' },
       { key: 'hipJointSpan', label: 'Rozestup kyčelních kloubů', base: 'H' },
       { key: 'breastDiameter', label: 'Ňadra: průměr', base: 'H', femaleOnly: true },
-      { key: 'notchToNipple', label: 'Ňadra: výška pod klíční jamkou', base: 'H', femaleOnly: true },
+      { key: 'notchToNipple', label: 'Ňadra: pokles pod jamkou hrudní kosti (svisle)', base: 'H', femaleOnly: true },
       { key: 'nippleSpan', label: 'Ňadra: rozestup', base: 'H', femaleOnly: true },
     ],
   },
