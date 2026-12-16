@@ -6,6 +6,7 @@ import { FEMUR_PROFILES, femurBounds } from '../bones/femur.js';
 import { FIBULA, fibulaBounds } from '../bones/knee.js';
 import { buildSkeleton } from '../skeleton.js';
 import { PRESETS } from '../anatomy.js';
+import { skullParts, skullLandmarks, skullReady } from '../bones/skull.js';
 
 // Sekce v levém panelu a jejich posuvníky. Pravý panel se z těchto definic
 // vygeneruje sám. Hodnoty se ukládají jako poměry (viz anatomy.js), posuvníky
@@ -247,6 +248,33 @@ export const library = [
       { key: 'level', label: 'Který obratel', type: 'select', store: 'lib', number: true,
         options: VERTEBRA_NAMES.map((n, i) => ({ value: String(i), label: n })) },
       { key: 'lengthCm', label: 'Měřítko', unit: '%', min: 50, max: 200, step: 1, store: 'lib' },
+    ],
+  },
+  {
+    id: 'lebka', name: 'Lebka a dolní čelist', lengthCm: 100, // lengthCm tu znamená měřítko v %
+    // Lebka ze skutečného modelu (mm, frankfurtská rovina) s oddělenou čelistí
+    // a kraniometrickými body, ze kterých se později budou počítat varianty.
+    build: (lib) => (skullReady()
+      ? skullParts({ c: [0, 0, 0], s: lib.lengthCm / 100 / 1000, jaw: (lib.jawDeg * Math.PI) / 180, markers: lib.marks === 'on', markerR: 2.2 })
+      : []),
+    info: (parts, lib) => {
+      const L = skullLandmarks();
+      if (!L) return 'Lebka není načtená.';
+      const k = lib.lengthCm / 100, d = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) * k;
+      const n = parts.filter((p) => p.helper).length;
+      return `Délka lebky (glabella – opisthocranion) ${mm(d(L.glabella, L.opisthocranion))} mm, ` +
+        `šířka (euryon) ${mm(d(L.euryon_L, L.euryon_R))} mm, šířka obličeje (zygion) ${mm(d(L.zygion_L, L.zygion_R))} mm, ` +
+        `výška basion – bregma ${mm(d(L.basion, L.bregma))} mm, nasion – prosthion ${mm(d(L.nasion, L.prosthion))} mm. ` +
+        `Rozměry odpovídají průměrnému dospělému muži. ` +
+        (n ? `Kuličky jsou měřicí body (${n}); do exportu ani do spojeného těla nejdou.` : '') +
+        ` Lebka ${parts[0].faces.length.toLocaleString('cs-CZ')} a čelist ${parts[1].faces.length.toLocaleString('cs-CZ')} trojúhelníků.`;
+    },
+    props: [
+      { key: 'jawDeg', label: 'Otevření úst', unit: '°', min: 0, max: 35, step: 1, store: 'lib' },
+      { key: 'marks', label: 'Měřicí body', type: 'select', store: 'lib', options: [
+        { value: 'on', label: 'Zobrazit' }, { value: 'off', label: 'Skrýt' },
+      ] },
+      { key: 'lengthCm', label: 'Měřítko', unit: '%', min: 50, max: 150, step: 1, store: 'lib' },
     ],
   },
 ];

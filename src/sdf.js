@@ -4,6 +4,7 @@ import { femurDistance } from './bones/femur.js';
 import { pelvisDistance } from './bones/pelvis.js';
 import { fibulaDistance, patellaDistance, meniscusDistance } from './bones/knee.js';
 import { sternumDistance, scapulaDistance, humerusDistance } from './bones/shoulder.js';
+import { gridDistance } from './bones/grid.js';
 
 const MM_SHAPES = { vert: vertebraDistance, disc: discDistance, sacrum: sacrumDistance, femur: femurDistance, pelvis: pelvisDistance,
   fibula: fibulaDistance, patella: patellaDistance, meniscus: meniscusDistance,
@@ -33,6 +34,9 @@ export function prepareShapes(shapes, blend) {
       p.max = [0, 1, 2].map((i) => s.c[i] + s.r[i]);
     } else if (s.t === 'tube') {
       p.size = Math.min(...s.r);
+    } else if (s.t === 'grid') {
+      // Lebka / čelist z mřížky vzdáleností; nejtenčí části kolem 3 mm.
+      p.size = 3 * s.s;
     } else if (MM_SHAPES[s.t]) {
       // Obratle a spol.: obálka je spočtená předem, nejtenčí část asi 2,5 mm.
       p.size = 2.5 * s.s;
@@ -64,6 +68,11 @@ export function shapeDistance(s, x, y, z) {
       (dx * R[6] + dy * R[7] + dz * R[8]) / s.s) * s.s;
   }
   if (s.t === 'tube') return tubeDistance(s, x, y, z);
+  if (s.t === 'grid') {
+    const dx = x - s.c[0], dy = y - s.c[1], dz = z - s.c[2], R = s.R;
+    return gridDistance(s.g, (dx * R[0] + dy * R[1] + dz * R[2]) / s.s, (dx * R[3] + dy * R[4] + dz * R[5]) / s.s,
+      (dx * R[6] + dy * R[7] + dz * R[8]) / s.s) * s.s - (s.off ?? 0);
+  }
   if (s.t === 'ell') {
     const dx = x - s.c[0], dy = y - s.c[1], dz = z - s.c[2];
     if (s.sphere) return Math.sqrt(dx * dx + dy * dy + dz * dz) - s.r[0];

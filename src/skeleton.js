@@ -8,6 +8,7 @@ import { FIBULA, fibulaBounds, patellaBounds, meniscusBounds } from './bones/kne
 import { buildThorax, RIB_PROFILES } from './bones/thorax.js';
 import { scapulaBounds, humerusBounds } from './bones/shoulder.js';
 import { vertebraParams } from './bones/vertebra.js';
+import { skullReady, skullParts, skullMetrics } from './bones/skull.js';
 
 // Pažní kost (mm šablony): délka od středu hlavice k lokti a poloměr hlavice.
 // Ženy mají hlavici menší (asi 41 mm proti 46 mm průměru), dítě relativně větší.
@@ -60,12 +61,30 @@ export function buildSkeleton(presetId, pose, v, opts = {}) {
   // Obratle a ploténky (7 krčních, 12 hrudních, 5 bederních, kost křížová),
   // prohnuté do S. Kotvy: spodina lebky (horní okraj C1) a horní plocha S1.
   const mm2m = H / 1755; // tvar obratlů v mm je pro muže 175,5 cm
-  const spine = buildSpine({ top: spineY[0], l5: spineY[6] }, mm2m, 0, SPINE_PROFILES[presetId] ?? SPINE_PROFILES.male);
+  // Lebka (je-li načtená): měřítko a výška. Páteř pak sahá až pod velký
+  // týlní otvor (horní okraj C1 asi 10 mm pod basionem, hrot zubu C2 těsně pod ním), krk má správnou délku.
+  const withSkull = opts.tibia !== 'cylinder' && skullReady();
+  let skull = null;
+  if (withSkull) {
+    const sm = skullMetrics();
+    // Výška lebky (temeno – brada) je asi 95 % výšky hlavy, zbytek jsou měkké tkáně.
+    const s = (0.955 * v.head * H) / sm.height; // metry na mm modelu
+    const cy = H - 0.0045 * (H / 1.755) - sm.top * s;
+    skull = { sm, s, cy, basionY: cy + sm.basionY * s };
+  }
+  const spineTop = skull ? skull.basionY - 10 * mm2m : spineY[0];
+  const spine = buildSpine({ top: spineTop, l5: spineY[6] }, mm2m, 0, SPINE_PROFILES[presetId] ?? SPINE_PROFILES.male);
   parts.push(...spine);
 
-  // ---------- Hlava (elipsoid) ----------
-  ellipsoidPart('Hlava', vec(0, H - (v.head * H) / 2, zBody + 0.2 * v.headLength * H),
-    [(v.headWidth * H) / 2, (v.head * H) / 2, (v.headLength * H) / 2]);
+  // ---------- Hlava ----------
+  if (skull) {
+    // Lebka s dolní čelistí ze skutečného modelu; velký týlní otvor leží nad nosičem (C1).
+    const c1 = spine.vertToWorld(0, 0, 0, 0);
+    parts.push(...skullParts({ c: [0, skull.cy, c1[2] - skull.sm.fmZ * skull.s], s: skull.s, jaw: opts.jaw ?? 0 }));
+  } else {
+    ellipsoidPart('Hlava', vec(0, H - (v.head * H) / 2, zBody + 0.2 * v.headLength * H),
+      [(v.headWidth * H) / 2, (v.head * H) / 2, (v.headLength * H) / 2]);
+  }
   function ellipsoidPart(name, c, radii) { parts.push(ellipsoid(name, c, radii, 32)); }
 
   // ---------- Hrudní koš (kvádr) ----------

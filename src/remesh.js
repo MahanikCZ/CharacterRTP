@@ -20,6 +20,9 @@ import { prepareShapes, bodyDistance } from './sdf.js';
  */
 export function remesh(shapes, { cell, blend, smooth = 4 }, progress = () => {}) {
   const S = prepareShapes(shapes, blend);
+  // Tenké kosti lebky (jařmové oblouky, stěny očnic) jsou tenčí než krychlička
+  // sítě a mřížka by je minula (díry). Proto se lebka pro síť mírně „nafoukne“.
+  for (const s of S) if (s.t === 'grid') s.off = Math.min(0.45 * cell, 3 * s.s);
   const B = 8; // velikost bloku v krychličkách
   const pad = blend + 3 * cell;
 

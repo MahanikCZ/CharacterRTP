@@ -11,13 +11,24 @@ import { toGLB, toGLTF, toOBJ } from './export.js';
 import { saveFile } from './save.js';
 import { Mesh } from './mesh.js';
 import RemeshWorker from './remesh.worker.js?worker&inline';
+import { setSkullData } from './bones/skull.js';
+import skullBinUrl from './assets/skull.bin?inline';
+import skullLandmarks from './assets/skull_landmarks.json';
+
+// Lebka: binární data jsou vložená přímo v kódu (base64), takže fungují
+// v aplikaci i v náhledu bez stahování souborů.
+{
+  const b64 = skullBinUrl.slice(skullBinUrl.indexOf(',') + 1);
+  const bin = Uint8Array.from(atob(b64), (ch) => ch.charCodeAt(0));
+  setSkullData(bin.buffer, skullLandmarks);
+}
 
 // ---------- Stav aplikace ----------
 const state = {
   selected: 'global', preset: 'male', pose: 'T', tibia: 'organic', values: {},
   // Nastavení retopologie a exportu (nemění se s presetem).
   // Knihovna procedurálních modelů (ikona knížky).
-  lib: { open: false, item: 'tibia', lengthCm: 42.3, thick: 1, side: 'L', rings: 'on', level: 12, profile: 'male' },
+  lib: { open: false, item: 'tibia', lengthCm: 42.3, thick: 1, side: 'L', rings: 'on', level: 12, profile: 'male', jawDeg: 0, marks: 'on' },
   exp: { view: 'parts', wire: 'on', cellMm: 5, blendCm: 1, content: 'mesh', format: 'glb' },
 };
 function loadPreset(id) {
@@ -202,7 +213,7 @@ function startNext() {
   };
   // Postava se posílá jen jako popis těles; hustota a zaoblení v metrech.
   worker.postMessage({
-    id, shapes: currentParts.map((p) => p.shape),
+    id, shapes: currentParts.filter((p) => !p.helper).map((p) => p.shape),
     opts: { cell: state.exp.cellMm / 1000, blend: (state.exp.blendCm / 100) * (H / 1.755) },
   });
 }
@@ -387,7 +398,7 @@ async function runExport(format) {
   try {
     // V knihovně se exportuje jen prohlížený model pod svým názvem.
     const label = state.lib.open ? (currentParts.length === 1 ? currentParts[0].name : libModel().name.split(' ')[0].normalize('NFD').replace(/[\u0300-\u036f]/g, '')) : 'Postava';
-    let parts = currentParts;
+    let parts = currentParts.filter((p) => !p.helper); // kontrolní body se neexportují
     if (state.exp.content === 'mesh') {
       const mesh = (await computeRemesh()).mesh;
       mesh.name = label;

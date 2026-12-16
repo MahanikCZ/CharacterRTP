@@ -181,3 +181,19 @@ najdeš ji v `src-tauri\target\release\bundle\nsis`.
 | `src/export.js` | Export GLB, glTF a OBJ |
 | `src/main.js` | Okno: 3D náhled, panely, menu |
 | `src-tauri/` | Desktopová část (Rust): okno a ukládání souborů |
+
+## Lebka a dolní čelist
+
+Lebka je ze skutečného modelu (Meshy, vygenerovaný autorem projektu), jednorázově připraveného skripty v `tools/skull`:
+převod na milimetry (délka glabella–opisthocranion 186 mm), srovnání do frankfurtské roviny, oddělení dolní čelisti
+minimálním řezem, zjednodušení na 40 000 + 10 000 trojúhelníků a 41 kraniometrických bodů (`src/assets/skull_landmarks.json`).
+
+- `src/assets/skull.bin` – síť lebky a čelisti v mm a vzdálenostní pole na mřížce 2 mm (pro spojení do jednoho těla).
+- `src/bones/skull.js` – díly lebky ve světě, otevření úst (otočení čelisti kolem kloubů), kontrolní body.
+- V postavě lebka nahrazuje elipsoid hlavy: výška lebky je 95 % výšky hlavy, velký týlní otvor leží nad C1
+  a páteř sahá až ke spodině lebky (horní okraj C1 asi 10 mm pod basionem).
+- V knihovně: „Lebka a dolní čelist“ s posuvníkem otevření úst a zobrazením měřicích bodů (do exportu nejdou).
+- Pro spojené tělo se lebka mírně nafoukne (max. 0,45 × velikost čtyřúhelníku), aby tenké kosti nezmizely.
+
+Zatím je to jeden tvar (průměrný dospělý muž), u ženy a dítěte jen zmenšený. Další krok: varianty podle pohlaví,
+věku a populace deformací přes měřicí body (thin-plate spline, cílové míry z databáze Howells).
