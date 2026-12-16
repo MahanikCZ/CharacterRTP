@@ -2,6 +2,9 @@ import { TIBIA } from '../bones/tibia.js';
 import { loftBone, sdfPart } from '../primitives.js';
 import { buildSpineNatural, spineNaturalLengthMm, SPINE_PROFILES } from '../bones/spine.js';
 import { VERTEBRA_NAMES, vertebraParams, vertebraBounds } from '../bones/vertebra.js';
+import { FEMUR_PROFILES, femurBounds } from '../bones/femur.js';
+import { buildSkeleton } from '../skeleton.js';
+import { PRESETS } from '../anatomy.js';
 
 // Sekce v levém panelu a jejich posuvníky. Pravý panel se z těchto definic
 // vygeneruje sám. Hodnoty se ukládají jako poměry (viz anatomy.js), posuvníky
@@ -47,9 +50,9 @@ export const sections = [
   },
   {
     id: 'legs', name: 'Nohy', props: [
-      { key: 'tibia', label: 'Holenní kost', type: 'select', store: 'state', options: [
+      { key: 'tibia', label: 'Kosti nohou a pánve', type: 'select', store: 'state', options: [
         { value: 'organic', label: 'Organický tvar (procedurální)' },
-        { value: 'cylinder', label: 'Jednoduchý válec' },
+        { value: 'cylinder', label: 'Jednoduché tvary (válce, koule, kvádr)' },
       ] },
       { key: 'hipHeight', label: 'Délka nohou (výška kyčle)', base: 'H' },
       { key: 'shinThighRatio', label: 'Poměr bérec / stehno', unit: '×', step: 0.01 },
@@ -94,6 +97,9 @@ const exportProps = sections.find((s) => s.id === 'export').props;
 const sideProp = { key: 'side', label: 'Strana těla', type: 'select', store: 'lib', options: [
   { value: 'L', label: 'Levá' }, { value: 'R', label: 'Pravá' },
 ] };
+const profileOptions = [
+  { value: 'male', label: 'Muž' }, { value: 'female', label: 'Žena' }, { value: 'child6', label: 'Dítě 6 let' },
+];
 const mm = (x) => x.toLocaleString('cs-CZ', { maximumFractionDigits: 1 });
 const spineMm = spineNaturalLengthMm();
 
@@ -126,10 +132,50 @@ export const library = [
         `hrudní kyfóza ${pr.tk}°, krční lordóza ${pr.cl}°.`)(SPINE_PROFILES[lib.profile] ?? SPINE_PROFILES.male);
     },
     props: [
-      { key: 'profile', label: 'Prohnutí podle postavy', type: 'select', store: 'lib', options: [
-        { value: 'male', label: 'Muž' }, { value: 'female', label: 'Žena' }, { value: 'child6', label: 'Dítě 6 let' },
-      ] },
+      { key: 'profile', label: 'Prohnutí podle postavy', type: 'select', store: 'lib', options: profileOptions },
       { key: 'lengthCm', label: 'Výška páteře (C1 až S1)', unit: 'cm', min: 30, max: 80, step: 0.1, store: 'lib' },
+    ],
+  },
+  {
+    id: 'femur', name: 'Stehenní kost (femur)', lengthCm: 42.2,
+    build: (lib) => {
+      const fp = { ...(FEMUR_PROFILES[lib.profile] ?? FEMUR_PROFILES.male), side: lib.side === 'L' ? 1 : -1 };
+      const L = lib.lengthCm / 100;
+      return [sdfPart(`Stehenni_kost_${lib.side}`, 'femur', [0, L, 0], L / fp.L, fp, femurBounds(fp))];
+    },
+    info: (parts, lib) => {
+      const fp = FEMUR_PROFILES[lib.profile] ?? FEMUR_PROFILES.male, k = (lib.lengthCm * 10) / fp.L;
+      return `Délka od středu hlavice ke kolenní štěrbině ${mm(lib.lengthCm)} cm. Průměr hlavice ${mm(2 * fp.hr * k)} mm, ` +
+        `kolodiafyzární úhel ${fp.nsa}°, anteverze krčku ${fp.av}°, offset ${mm(fp.off * k)} mm, ` +
+        `šířka kondylů ${mm(2 * fp.bic * k)} mm. ${parts[0].vertices.length.toLocaleString('cs-CZ')} vrcholů.`;
+    },
+    props: [
+      { key: 'profile', label: 'Postava', type: 'select', store: 'lib', options: profileOptions },
+      { key: 'lengthCm', label: 'Délka stehenní kosti', unit: 'cm', min: 20, max: 60, step: 0.1, store: 'lib' },
+      sideProp,
+    ],
+  },
+  {
+    id: 'panev', name: 'Pánev a kyčelní klouby', lengthCm: 0,
+    // Pánev s kostí křížovou, posledními bederními obratli a stehenními kostmi,
+    // vyříznutá z kostry zvolené postavy (A-pose, výchozí rozměry).
+    build: (lib) => {
+      const id = lib.profile ?? 'male';
+      const parts = buildSkeleton(id, 'A', { ...PRESETS[id].values }, { tibia: 'organic' })
+        .filter((p) => /^(Panev|Kost_krizova|Obratel_L[345]|Plotenka_L[345]|Plotenka_L5_S1|Stehenni_kost)/.test(p.name));
+      return parts;
+    },
+    info: (parts, lib) => {
+      const pr = PRESETS[lib.profile ?? 'male'];
+      const H = pr.values.heightCm;
+      return `${pr.label}, výška ${mm(H)} cm. Šířka pánve (hřebeny) ${mm(pr.values.pelvisWidth * H)} cm, ` +
+        `vzdálenost kyčelních kloubů ${mm(pr.values.hipJointSpan * H)} cm. ` +
+        (lib.profile === 'female' ? 'Ženská pánev: širší a nižší, sedací hrboly dál od sebe, tupý podsponový úhel.'
+          : lib.profile === 'child6' ? 'Dětská pánev: zatím zmenšený mužský tvar.'
+            : 'Mužská pánev: vyšší a užší, ostrý podsponový úhel, sedací trny víc dovnitř.');
+    },
+    props: [
+      { key: 'profile', label: 'Postava', type: 'select', store: 'lib', options: profileOptions },
     ],
   },
   {

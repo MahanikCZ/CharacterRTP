@@ -1,7 +1,9 @@
 import * as THREE from 'three';
-import { box, cylinder, ellipsoid, sphere, loftBone } from './primitives.js';
+import { box, cylinder, ellipsoid, sphere, loftBone, sdfPart } from './primitives.js';
 import { TIBIA } from './bones/tibia.js';
 import { buildSpine, SPINE_PROFILES } from './bones/spine.js';
+import { FEMUR_PROFILES, femurBounds } from './bones/femur.js';
+import { pelvisLandmarks, pelvisBounds } from './bones/pelvis.js';
 import { PRESETS, SHARED } from './anatomy.js';
 
 /**
@@ -14,7 +16,7 @@ import { PRESETS, SHARED } from './anatomy.js';
  * @param presetId 'male' | 'female' | 'child6'
  * @param pose 'T' | 'A'
  * @param v hodnoty posuvníků (poměry k výšce, viz anatomy.js)
- * @param opts { tibia: 'organic' | 'cylinder' } tvar holenní kosti
+ * @param opts { tibia: 'organic' | 'cylinder' } tvar kostí nohou a pánve (procedurální, nebo primitiva)
  */
 export function buildSkeleton(presetId, pose, v, opts = {}) {
   const P = PRESETS[presetId];
@@ -67,10 +69,31 @@ export function buildSkeleton(presetId, pose, v, opts = {}) {
     }
   }
 
-  // ---------- Pánev (kvádr) ----------
-  const ph = v.pelvisHeight * H;
-  const pelvisBottom = hipY - 0.32 * ph;
-  parts.push(box('Panev', vec(0, pelvisBottom + ph / 2, zBody), [(v.pelvisWidth * H) / 2, ph / 2, (v.pelvisDepth * H) / 2]));
+  // ---------- Pánev ----------
+  const organic = opts.tibia !== 'cylinder';
+  const hipZ = zBody;
+  // Stehenní kost: šablona v mm (hlavice v počátku, kolenní štěrbina o L níž).
+  const thighLen = hipY - kneeY;
+  const femP = FEMUR_PROFILES[presetId] ?? FEMUR_PROFILES.male;
+  const femScale = thighLen / femP.L; // metry na mm šablony
+  if (organic) {
+    // Pánevní kosti v mm (měřítko postavy), napojené na kost křížovou páteře.
+    const O = [0, hipY, hipZ];
+    const toLocal = (w) => [(w[0] - O[0]) / mm2m, (w[1] - O[1]) / mm2m, (w[2] - O[2]) / mm2m];
+    const lm = pelvisLandmarks({
+      hx: (v.hipJointSpan * H) / 2 / mm2m,
+      cw: (v.pelvisWidth * H) / 2 / mm2m,
+      hr: (femP.hr * femScale) / mm2m,
+      sac: (x, y, z) => toLocal(spine.sacrumToWorld(x, y, z)),
+      fem: presetId === 'female' ? 1 : 0,
+      height: v.pelvisHeight / PRESETS.male.values.pelvisHeight,
+    });
+    parts.push(sdfPart('Panev', 'pelvis', O, mm2m, lm, pelvisBounds(lm)));
+  } else {
+    const ph = v.pelvisHeight * H;
+    const pelvisBottom = hipY - 0.32 * ph;
+    parts.push(box('Panev', vec(0, pelvisBottom + ph / 2, zBody), [(v.pelvisWidth * H) / 2, ph / 2, (v.pelvisDepth * H) / 2]));
+  }
 
   // ---------- Ruce ----------
   const shoulderSpan = v.shoulderWidth * H * (fx.shoulderJointSpan / P.values.shoulderWidth);
@@ -142,9 +165,15 @@ export function buildSkeleton(presetId, pose, v, opts = {}) {
     const x = (s * v.hipJointSpan * H) / 2;
     const hip = vec(x, hipY, zBody), knee = vec(x, kneeY, zBody), ankle = vec(x, ankleY, zBody);
     const rH = 0.025 * H, rK = 0.020 * H, rA = 0.015 * H;
-    ball(`Kycel_${side}`, hip, rH);
-    bone(`Stehenni_kost_${side}`, hip, knee, 0.5 * (rH + rK) / 2);
-    ball(`Koleno_${side}`, knee, rK);
+    if (organic) {
+      // Stehenní kost s hlavicí v kyčelní jamce a kondyly na kolenní štěrbině.
+      const fp = { ...femP, side: s };
+      parts.push(sdfPart(`Stehenni_kost_${side}`, 'femur', [x, hipY, zBody], femScale, fp, femurBounds(fp)));
+    } else {
+      ball(`Kycel_${side}`, hip, rH);
+      bone(`Stehenni_kost_${side}`, hip, knee, 0.5 * (rH + rK) / 2);
+      ball(`Koleno_${side}`, knee, rK);
+    }
     if (opts.tibia === 'cylinder') bone(`Berec_${side}`, knee, ankle, 0.5 * (rK + rA) / 2);
     else parts.push(loftBone(`Holenni_kost_${side}`, knee, ankle, s, TIBIA, js));
     ball(`Kotnik_${side}`, ankle, rA);

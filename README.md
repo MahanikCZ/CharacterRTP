@@ -45,10 +45,29 @@ okraj C1 leží svisle nad horní plochou S1. Jemné tvary obratlů se při spu�
 dopočítají na pozadí, takže se nejdřív na pár sekund ukážou v hrubším
 rozlišení.
 
+### Pánev, kyčelní kloub a stehenní kost
+
+**Stehenní kost** (`src/bones/femur.js`) má hlavici, krček skloněný
+o kolodiafyzární úhel (muž 128°, dítě 6 let asi 136°) a natočený dopředu
+(anteverze 12°, u dítěte až 25°), velký a malý chocholík, dřík s předním
+obloukem a hřebenem vzadu a dole dva kondyly s jamkou mezi nimi a žlábkem
+pro čéšku. Hlavice leží přesně ve středu kyčelního kloubu a kondyly na
+kolenní štěrbině, takže kost sedí na holenní kost.
+
+**Pánev** (`src/bones/pelvis.js`) tvoří obě kosti pánevní: lopata kosti
+kyčelní s hřebenem a trny, kyčelní jamka (polokoule otevřená do strany,
+dolů a dopředu, s mezerou na chrupavku), kost sedací s hrbolem a kost
+stydká se sponou. Kosti se napojují na kost křížovou páteře. Tvar se počítá
+z rozměrů postavy (šířka pánve, vzdálenost kyčlí, výška pánve) a liší se
+pro muže a ženu: ženská pánev je širší a nižší, sedací hrboly jsou dál od
+sebe a podsponový úhel je tupý.
+
+V sekci Nohy jde přepnout zpět na jednoduché tvary (válce, koule, kvádr).
+
 ### Knihovna procedurálních modelů
 
 Ikona knížky vpravo nahoře přepne do knihovny. Vlevo je seznam procedurálních
-modelů (holenní kost, celá páteř a jednotlivý obratel), uprostřed se zobrazí
+modelů (holenní kost, stehenní kost, pánev s kyčelními klouby, celá páteř a jednotlivý obratel), uprostřed se zobrazí
 samotný model. Vpravo jde měnit jeho velikost (u holenní kosti i tloušťku
 a stranu těla, u obratle výběr C1 až L5), zobrazit modře průřezy, ze kterých
 kost vzniká, a zkontrolovat rozměry v milimetrech. Model jde i samostatně
@@ -129,7 +148,10 @@ najdeš ji v `src-tauri\target\release\bundle\nsis`.
 | `src/loft.js` | Organický tvar z průřezů (loft) |
 | `src/bones/tibia.js` | Průřezy holenní kosti podle anatomických měr |
 | `src/bones/vertebra.js` | Tvar a rozměry obratlů C1–L5, plotének a kosti křížové |
-| `src/bones/spine.js` | Složení páteře z obratlů a plotének |
+| `src/bones/spine.js` | Složení páteře z obratlů a plotének, prohnutí do S |
+| `src/bones/femur.js` | Tvar stehenní kosti |
+| `src/bones/pelvis.js` | Tvar pánve a kyčelní jamky |
+| `src/bones/shapes.js` | Společná tělesa pro kosti (destička, kapsle, elipsoid) |
 | `src/partmesh.worker.js` | Dopočítá jemné tvary obratlů na pozadí |
 | `src/sdf.js` | Vzdálenostní pole těles a jejich hladké spojení |
 | `src/remesh.js` | Retopologie: spojené tělo pokryté čtyřúhelníky |

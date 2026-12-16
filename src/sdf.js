@@ -1,7 +1,9 @@
 import { sectionAt, radiusAt, tMax } from './loft.js';
 import { vertebraDistance, discDistance, sacrumDistance } from './bones/vertebra.js';
+import { femurDistance } from './bones/femur.js';
+import { pelvisDistance } from './bones/pelvis.js';
 
-const MM_SHAPES = { vert: vertebraDistance, disc: discDistance, sacrum: sacrumDistance };
+const MM_SHAPES = { vert: vertebraDistance, disc: discDistance, sacrum: sacrumDistance, femur: femurDistance, pelvis: pelvisDistance };
 
 /**
  * Vzdálenostní pole (SDF) těles postavy. Pro bod v prostoru vrací vzdálenost

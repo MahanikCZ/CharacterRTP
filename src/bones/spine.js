@@ -116,9 +116,12 @@ export function buildSpine({ top, l5 }, mm2m, z0 = 0, profile = SPINE_PROFILES.m
   }
   // Kost křížová a kostrč pod ploténkou L5/S1, skloněná o sacral slope.
   const sac = { h: 100, w: 50, d: 18 };
+  const sacRot = ((profile.ss * Math.PI) / 180) - lean;
   parts.push(sdfPart('Kost_krizova_a_kostrc', 'sacrum', [0, l5, z0], s, sac,
-    { min: [-sac.w - 4, -sac.h - 28, -sac.d - 6], max: [sac.w + 4, 4, sac.h * 0.5 + sac.d + 6] },
-    ((profile.ss * Math.PI) / 180) - lean));
+    { min: [-sac.w - 4, -sac.h - 28, -sac.d - 6], max: [sac.w + 4, 4, sac.h * 0.5 + sac.d + 6] }, sacRot));
+  // Převod bodu kosti křížové (místní mm) do světa (m), pro napojení pánve.
+  const cr = Math.cos(sacRot), sr = Math.sin(sacRot);
+  parts.sacrumToWorld = (x, y, z) => [x * s, l5 + (y * cr - z * sr) * s, z0 + (y * sr + z * cr) * s];
   parts.th7 = th7;
   return parts;
 }

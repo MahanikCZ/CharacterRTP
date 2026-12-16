@@ -209,11 +209,15 @@ export function discDistance(p, x, y, z) {
  * a stáčí dozadu. Počátek ve středu horní plochy (navazuje na ploténku L5/S1).
  */
 export function sacrumDistance(p, x, y, z) {
-  // p.h výška, p.w polovina šířky nahoře, p.d polovina tloušťky
-  const t = Math.min(1, Math.max(0, -y / p.h));
-  const w = p.w * (1 - 0.8 * t), dz = p.h * 0.3 * t * t; // zúžení a stočení dopředu (dutina pánve)
-  let d = ellCyl(x, y + p.h / 2, z - dz, w, p.d * (1 - 0.4 * t), p.h / 2, 3);
-  // Kostrč: malý kužel pod koncem křížové kosti.
+  // p.h výška, p.w polovina šířky nahoře, p.d polovina tloušťky.
+  // Horní část (S1–S3) s křídly (alae), dolní část se zužuje a stáčí dopředu.
+  const up = [1, 0, 0];
+  const mid = [0, -p.h * 0.55, p.h * 0.06];
+  let d = plate(x, y, z, [0, -p.d * 0.6, -2], mid, up, p.w, p.w * 0.55, p.d, p.d * 0.75);
+  d = smin(d, plate(x, y, z, [0, -p.h * 0.4, p.h * 0.02], [0, -p.h, p.h * 0.3], up, p.w * 0.62, p.w * 0.2, p.d * 0.78, p.d * 0.45), 6);
+  // Horní plocha S1 (navazuje na ploténku) jako nízký eliptický válec.
+  d = smin(d, ellCyl(x, y + 6, z - 3, 24, 17, 6, 2.5), 4);
+  // Kostrč: malý kužel pod koncem křížové kosti, míří dopředu dolů.
   d = smin(d, roundCone(x, y, z, [0, -p.h + 3, p.h * 0.3], [0, -p.h - 20, p.h * 0.48], 5, 2.5), 3);
   return d;
 }
