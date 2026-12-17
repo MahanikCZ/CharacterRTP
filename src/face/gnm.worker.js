@@ -15,7 +15,7 @@ self.onmessage = async (e) => {
     const head = fitGnmHead(m.G, m.opts);
     const names = gnmPresetNames();
     const morphs = names.map((_, i) => expressionDeltaFitted(presetVector(i), head.xf));
-    self.postMessage({ type: 'head', key: m.key, head: { positions: head.positions, xf: head.xf, residual: head.residual, hits: head.hits, eth: head.eth, morphs } },
+    self.postMessage({ type: 'head', key: m.key, head: { positions: head.positions, xf: head.xf, residual: head.residual, hits: head.hits, eth: head.eth, teethOffset: head.teethOffset, morphs } },
       [head.positions.buffer, ...morphs.map((d) => d.buffer)]);
   } catch (err) {
     self.postMessage({ type: 'error', key: m.key, error: String(err?.message ?? err) });

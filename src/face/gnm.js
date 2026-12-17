@@ -27,7 +27,7 @@ export function setGnmData(buffer) {
   D = {
     V, meta, hdr,
     quads: get('quads'), quadGroup: get('quad_group'), vflags: get('vflags'),
-    template: get('template'), classBase: get('class_base'), classScale: hdr.class_base.scale,
+    template: get('template'), toothId: get('tooth_id'), classBase: get('class_base'), classScale: hdr.class_base.scale,
     gender: hdr.class_base.gender, ethnicity: hdr.class_base.ethnicity,
     idBasis: get('id_basis'), idScale: get('id_scale'), idSigma: get('id_sigma'),
     dirs: Object.fromEntries(Object.keys(hdr).filter((k) => k.startsWith('dir_')).map((k) => [k.slice(4), get(k)])),
@@ -44,6 +44,10 @@ export function setGnmData(buffer) {
   }
   D.extTris = Uint32Array.from(ext);
   const sel = (bit) => { const r = []; for (let i = 0; i < V; i++) if (D.vflags[i] & bit) r.push(i); return r; };
+  // vrcholy dutiny úst (zuby, dásně, jazyk) – posunou se k zubům lebky
+  const mouth = new Set();
+  for (let q = 0; q < D.quadGroup.length; q++) if (D.quadGroup[q] >= 5) for (let k = 0; k < 4; k++) mouth.add(D.quads[4 * q + k]);
+  D.mouth = [...mouth];
   D.nose = sel(2); D.lips = sel(4); D.eyeL = sel(8); D.eyeR = sel(16);
   return D;
 }
@@ -197,12 +201,18 @@ let lastFit = null; // poslední napasování (posuvníky rysů pak nemusí paso
 export function fitGnmHead(G, opts) {
   const fitKey = JSON.stringify([G.lm, opts.sex, opts.age, opts.bmi, opts.pop, opts.eth, opts.lam, opts.iters]);
   if (lastFit?.key !== fitKey) lastFit = { key: fitKey, ...fitCore(G, opts) };
-  const { P0, T, residual, hits, eth, pegs } = lastFit;
+  const { P0, T, residual, hits, eth, pegs, incisal } = lastFit;
   const P = P0.slice();
   // Úpravy rysů (posuvníky): přičtou se k napasované hlavě.
   for (const [k, v] of Object.entries(opts.features ?? {})) if (v && D.dirs[k]) addIdentity(P, D.dirs[k], v);
   const W = transformAll(P, T);
-  return { positions: Float32Array.from(W), xf: T, residual, hits, eth, pegs };
+  // Zuby k zubům lebky: hrana horních řezáků (střed dvou středních) na hranu řezáků lebky, nejvýš o 4 mm.
+  const tips = [11, 21].map((n) => { let best = -1; for (let i = 0; i < D.V; i++) if (D.toothId[i] === n && (best < 0 || W[3 * i + 1] < W[3 * best + 1])) best = i; return vtx(W, best); });
+  let off = [0, 1, 2].map((k) => incisal[k] - (tips[0][k] + tips[1][k]) / 2);
+  off[0] = 0;
+  const len = Math.hypot(...off); if (len > 4) off = off.map((v) => (v * 4) / len);
+  for (const i of D.mouth) for (let k = 0; k < 3; k++) W[3 * i + k] += off[k];
+  return { positions: Float32Array.from(W), xf: T, residual, hits, eth, pegs, teethOffset: off };
 }
 
 function fitCore(G, opts) {
@@ -294,7 +304,7 @@ function fitCore(G, opts) {
     residual /= X.length;
   }
 
-  return { P0: P, T, residual, hits, eth, pegs };
+  return { P0: P, T, residual, hits, eth, pegs, incisal: F.incisal };
 }
 
 /** Posuny mimiky v souřadnicích lebky (otočení a měřítko jako hlava). */
@@ -311,5 +321,5 @@ export function expressionDeltaFitted(ex, T) {
 export function gnmTopology() {
   const groups = D.meta.groups.map(() => []);
   for (let q = 0; q < D.quadGroup.length; q++) groups[D.quadGroup[q]].push([D.quads[4 * q], D.quads[4 * q + 1], D.quads[4 * q + 2], D.quads[4 * q + 3]]);
-  return Object.fromEntries(D.meta.groups.map((n, i) => [n, groups[i]]));
+  return { groups: Object.fromEntries(D.meta.groups.map((n, i) => [n, groups[i]])), toothId: D.toothId.slice(), vflags: D.vflags.slice() };
 }

@@ -36,7 +36,7 @@ const state = {
   lib: { open: false, item: 'tibia', lengthCm: 42.3, thick: 1, side: 'L', rings: 'on', level: 12, profile: 'male', jawDeg: 0, marks: 'on',
     skSex: 1, skAge: 25, skPop: 'eu', skBrow: 0, skChin: 0, skJaw: 0,
     fcSex: 1, fcAge: 30, fcBmi: 23, fcPop: 'eu', fcView: 'skin',
-    gnSex: 1, gnAge: 30, gnBmi: 23, gnPop: 'eu', gnEth: 'auto', ...GNM_FEATURE_DEFAULTS, gnExpr: 'none', gnExprAmt: 100, gnView: 'skin' },
+    gnSex: 1, gnAge: 30, gnBmi: 23, gnPop: 'eu', gnEth: 'auto', ...GNM_FEATURE_DEFAULTS, gnExpr: 'none', gnExprAmt: 100, gnView: 'skin', gnIris: '#5a7a95', gnPupil: 0, gnMissing: [] },
   exp: { view: 'parts', wire: 'on', cellMm: 5, blendCm: 1, content: 'mesh', format: 'glb' },
 };
 function loadPreset(id) {
@@ -327,6 +327,42 @@ function renderProps() {
       continue;
     }
 
+    if (p.type === 'color') {
+      wrap.innerHTML = '<label><span></span></label><input type="color" />';
+      wrap.querySelector('label span').textContent = p.label;
+      const inp = wrap.querySelector('input');
+      inp.setAttribute('aria-label', p.label);
+      inp.value = store[p.key];
+      inp.addEventListener('input', () => { store[p.key] = inp.value; rebuild(); });
+      continue;
+    }
+    if (p.type === 'teeth') {
+      // chrup: tlačítko na každý zub, vyndaný zub je přeškrtnutý
+      wrap.innerHTML = '<label><span></span></label><div class="teeth"></div>';
+      wrap.querySelector('label span').textContent = p.label;
+      const box = wrap.querySelector('.teeth');
+      for (const row of p.rows) {
+        const r = document.createElement('div');
+        r.className = 'teeth-row';
+        for (const n of row) {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'tooth';
+          b.textContent = n;
+          b.title = `Zub ${n}`;
+          const sync = () => { const gone = store[p.key].includes(n); b.classList.toggle('gone', gone); b.setAttribute('aria-pressed', gone); };
+          b.addEventListener('click', () => {
+            store[p.key] = store[p.key].includes(n) ? store[p.key].filter((x) => x !== n) : [...store[p.key], n];
+            sync();
+            rebuild();
+          });
+          sync();
+          r.append(b);
+        }
+        box.append(r);
+      }
+      continue;
+    }
     if (p.type === 'select') {
       wrap.innerHTML = '<label><span></span></label><select></select>';
       wrap.querySelector('label span').textContent = p.label;

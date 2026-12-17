@@ -9,7 +9,7 @@ import { PRESETS } from '../anatomy.js';
 import { skullParts, skullGeometry, skullReady } from '../bones/skull.js';
 import { POPULATIONS, MEASURES } from '../bones/skullvariant.js';
 import { faceParts, faceInfo, faceFor } from '../face/parts.js';
-import { gnmParts, gnmInfo, gnmFor, EXPRESSION_LABELS, gnmEthOptions, GNM_FEATURES } from '../face/gnmparts.js';
+import { gnmParts, gnmInfo, gnmFor, EXPRESSION_LABELS, gnmEthOptions, GNM_FEATURES, TEETH_ROWS } from '../face/gnmparts.js';
 
 const popOptions = Object.entries(POPULATIONS).map(([value, p]) => ({ value, label: p.label }));
 
@@ -378,12 +378,16 @@ export const library = [
       { key: 'gnPop', label: 'Populace (tvar lebky)', type: 'select', store: 'lib', options: popOptions },
       { key: 'gnEth', label: 'Rysy měkkých tkání', type: 'select', store: 'lib', options: gnmEthOptions },
       ...GNM_FEATURES.map((f) => ({ key: f.key, label: f.label, unit: '×', min: -1.5, max: 1.5, step: 0.05, store: 'lib' })),
-      { key: 'gnExpr', label: 'Mimika (náhled)', type: 'select', store: 'lib', options: [{ value: 'none', label: 'Neutrální' },
+      { key: 'gnIris', label: 'Barva duhovky', type: 'color', store: 'lib' },
+      { key: 'gnPupil', label: 'Velikost zornic (− úzké, + široké)', unit: '×', min: -1, max: 1.5, step: 0.05, store: 'lib' },
+      { key: 'gnMissing', label: 'Zuby (klikni na zub a vyndáš ho, horní řada = horní čelist)', type: 'teeth', rows: TEETH_ROWS, store: 'lib' },
+      { key: 'gnExpr', label: 'Mimika a fonémy (náhled)', type: 'select', store: 'lib', options: [{ value: 'none', label: 'Neutrální' },
         ...Object.entries(EXPRESSION_LABELS).map(([value, label]) => ({ value, label }))] },
       { key: 'gnExprAmt', label: 'Síla mimiky', unit: '%', min: 0, max: 150, step: 5, store: 'lib' },
       { key: 'gnView', label: 'Zobrazit', type: 'select', store: 'lib', options: [
         { value: 'skin', label: 'Hlava' },
         { value: 'half', label: 'Polovina hlavy a lebka' },
+        { value: 'mouth', label: 'Jen zuby, jazyk a oči' },
       ] },
     ],
     exportProps: exportProps.filter((p) => p.key === 'format' || p.type === 'button'),

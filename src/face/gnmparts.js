@@ -27,7 +27,19 @@ export const EXPRESSION_LABELS = {
   corners_down: 'Smutek (koutky dolů)', mouth_left: 'Ústa doleva', mouth_right: 'Ústa doprava', squint: 'Přimhouření',
   wink_left: 'Mrknutí levým', wink_right: 'Mrknutí pravým', compress_face: 'Stažení obličeje', stretch_face: 'Natažení obličeje',
   platysma: 'Napětí krku', tongue_center: 'Jazyk ven',
+  jaw_open: 'Otevření čelisti', eye_blink_left: 'Mrknutí levé', eye_blink_right: 'Mrknutí pravé', pupil_dilate: 'Rozšíření zornic',
+  viseme_sil: 'Foném: ticho', viseme_PP: 'Foném: P, B, M', viseme_FF: 'Foném: F, V', viseme_TH: 'Foném: TH (anglické)',
+  viseme_DD: 'Foném: D, T', viseme_kk: 'Foném: K, G', viseme_CH: 'Foném: Č, Š, Ž', viseme_SS: 'Foném: S, Z, C',
+  viseme_nn: 'Foném: N, L', viseme_RR: 'Foném: R', viseme_aa: 'Foném: A', viseme_E: 'Foném: E', viseme_I: 'Foném: I',
+  viseme_O: 'Foném: O', viseme_U: 'Foném: U',
 };
+
+/** Chrup podle FDI: horní řada 18…11 21…28, dolní 48…41 31…38 (z pohledu do úst postavy). */
+export const TEETH_ROWS = [
+  [18, 17, 16, 15, 14, 13, 12, 11, 21, 22, 23, 24, 25, 26, 27, 28],
+  [48, 47, 46, 45, 44, 43, 42, 41, 31, 32, 33, 34, 35, 36, 37, 38],
+];
+const hexRgb = (h) => [1, 3, 5].map((i) => (parseInt(h.slice(i, i + 2), 16) / 255) ** 2.2); // sRGB → lineární
 
 const ETH_OPTIONS = [
   { value: 'auto', label: 'Podle lebky' }, { value: 'WHITE', label: 'Evropské' }, { value: 'BLACK', label: 'Africké' },
@@ -101,35 +113,63 @@ export function gnmParts(lib) {
   const skull = () => skullParts({ c: [0, 0, 0], s: MM, variant }).map((p) => { p.helper = true; return p; });
   if (!head || !topo) return { parts: skull(), head: null };
 
-  const ei = presetNames.indexOf(lib.gnExpr), amt = lib.gnExprAmt / 100;
   const P = head.positions, morphs = head.morphs; // morphs[i]: Float32Array V*3 (mm)
+  // náhled: vybraná mimika + velikost zornic
+  const active = [];
+  const ei = presetNames.indexOf(lib.gnExpr);
+  if (ei >= 0) active.push([ei, lib.gnExprAmt / 100]);
+  const pi = presetNames.indexOf('pupil_dilate');
+  if (pi >= 0 && lib.gnPupil) active.push([pi, lib.gnPupil]);
+  const at = (i, k) => { let v = P[3 * i + k]; for (const [j, a] of active) v += a * morphs[j][3 * i + k]; return v * MM; };
+  const missing = new Set(lib.gnMissing ?? []);
+  const { groups, toothId, vflags } = topo;
+
+  const center = (bit) => { const c = [0, 0, 0]; let n = 0; for (let i = 0; i < vflags.length; i++) if (vflags[i] & bit) { for (let k = 0; k < 3; k++) c[k] += P[3 * i + k]; n++; } return c.map((v) => (v / n) * MM); };
+  const eyeC = { 8: center(8), 16: center(16) };
+  const eyeSide = (bit) => (eyeC[bit][0] >= 0 ? 'L' : 'R');
+
   const parts = [];
-  for (const [g, faces] of Object.entries(topo)) {
-    if (!faces.length || (g === 'cornea')) continue; // rohovka je průhledná, v náhledu ani exportu zatím není
+  const make = (g, name, faces, color, pivot) => {
+    if (!faces.length) return;
     const map = new Map(), vertices = [], ids = [];
     const local = faces.map((f) => f.map((i) => {
-      if (!map.has(i)) {
-        map.set(i, vertices.length); ids.push(i);
-        const e = ei >= 0 ? amt : 0;
-        vertices.push([0, 1, 2].map((k) => (P[3 * i + k] + (e ? e * morphs[ei][3 * i + k] : 0)) * MM));
-      }
+      if (!map.has(i)) { map.set(i, vertices.length); ids.push(i); vertices.push([at(i, 0), at(i, 1), at(i, 2)]); }
       return map.get(i);
     }));
-    const m = new Mesh({ name: NAMES[g], vertices, faces: local, smooth: true });
-    m.color = g === 'skin' ? COLORS.skin[head.eth] ?? COLORS.skin.WHITE : COLORS[g];
-    // tvary mimiky pro export (v metrech, jen vrcholy dílu)
-    m.morphs = presetNames.map((name, j) => {
-      const d = new Float32Array(ids.length * 3);
-      ids.forEach((id, k) => { for (let c = 0; c < 3; c++) d[3 * k + c] = morphs[j][3 * id + c] * MM; });
-      return { name, delta: d };
+    const m = new Mesh({ name, vertices, faces: local, smooth: true });
+    m.color = color;
+    if (pivot) m.pivot = pivot;
+    // tvary mimiky pro export (v metrech, jen vrcholy dílu); prázdné tvary se vynechají
+    m.morphs = [];
+    presetNames.forEach((pname, j) => {
+      const d = new Float32Array(ids.length * 3); let any = false;
+      ids.forEach((id, k) => { for (let c = 0; c < 3; c++) { const v = morphs[j][3 * id + c] * MM; d[3 * k + c] = v; if (v) any = true; } });
+      if (any) m.morphs.push({ name: pname, delta: d });
     });
     parts.push(m);
+  };
+  const skinCol = COLORS.skin[head.eth] ?? COLORS.skin.WHITE;
+  make('skin', 'Hlava', groups.skin, skinCol);
+  // oči: každé oko zvlášť se středem otáčení (v Godotu se natáčí uzel Oko_L / Oko_R)
+  const iris = lib.gnIris ? hexRgb(lib.gnIris) : COLORS.iris;
+  for (const bit of [8, 16]) {
+    const sd = eyeSide(bit), pivot = { name: `Oko_${sd}`, center: eyeC[bit] };
+    const mine = (f) => f.every((i) => vflags[i] & bit);
+    make('sclera', `Oko_${sd}_belmo`, groups.sclera.filter(mine), COLORS.sclera, pivot);
+    make('iris', `Oko_${sd}_duhovka`, groups.iris.filter(mine), iris, pivot);
+    make('pupil', `Oko_${sd}_zornice`, groups.pupil.filter(mine), COLORS.pupil, pivot);
   }
+  make('teeth', 'Zuby', groups.teeth.filter((f) => !missing.has(toothId[f[0]])), COLORS.teeth);
+  make('gums', 'Dasne', groups.gums, COLORS.gums);
+  make('tongue', 'Jazyk', groups.tongue, COLORS.tongue);
+
   const skin = parts[0];
   if (lib.gnView === 'half') {
     skin.viewMesh = new Mesh({ name: 'Hlava_polovina', vertices: skin.vertices, faces: skin.faces.filter((f) => f.every((i) => skin.vertices[i][0] <= 0.0005)), smooth: true });
     skin.viewMesh.color = skin.color;
     parts.push(...skull());
+  } else if (lib.gnView === 'mouth') {
+    skin.viewMesh = null; // jen zuby, dásně, jazyk a oči
   }
   return { parts, head };
 }
@@ -140,7 +180,8 @@ export function gnmInfo(head, lib) {
   return `${who}, BMI ${lib.gnBmi}. Hlava z modelu GNM Head (Google, Apache 2.0) napasovaná na lebku: ` +
     `${head.hits} kolíků tkání zasaženo, průměrná odchylka ${head.residual.toFixed(1)} mm, měřítko ${head.xf.s.toFixed(3)}. ` +
     `Síť: ${(head.positions.length / 3).toLocaleString('cs-CZ')} vrcholů, čtyřúhelníky, oči, zuby, dásně a jazyk. ` +
-    `Export obsahuje ${presetNames.length} tvarů mimiky (shape keys) pro Godot.`;
+    `Export obsahuje ${presetNames.length} tvarů mimiky (shape keys) pro Godot: 20 výrazů, otevření čelisti, mrkání, zornice a 15 fonémů pro lip sync. ` +
+    `Zuby posunuty k zubům lebky o ${Math.hypot(...head.teethOffset).toFixed(1)} mm${(lib.gnMissing ?? []).length ? `, chybí ${lib.gnMissing.length}` : ''}.`;
 }
 
 export const gnmEthOptions = ETH_OPTIONS;

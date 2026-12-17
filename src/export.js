@@ -22,7 +22,13 @@ function exportScene(parts, name) {
     const obj = new THREE.Mesh(geo, mat);
     obj.name = part.name;
     if (part.morphs?.length) obj.updateMorphTargets();
-    root.add(obj);
+    if (part.pivot) {
+      // díl s vlastním středem otáčení (oko): uzel ve středu, síť posunutá k němu
+      let grp = root.getObjectByName(part.pivot.name);
+      if (!grp) { grp = new THREE.Group(); grp.name = part.pivot.name; grp.position.set(...part.pivot.center); root.add(grp); }
+      geo.translate(-part.pivot.center[0], -part.pivot.center[1], -part.pivot.center[2]);
+      grp.add(obj);
+    } else root.add(obj);
   }
   scene.add(root);
   return scene;

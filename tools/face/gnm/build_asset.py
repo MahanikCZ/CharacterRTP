@@ -34,6 +34,25 @@ add('quads', Q); add('quad_group', qg)
 flags = (M('skin_exterior') * 1 | M('nose_region') * 2 | (M('upper_lip') | M('lower_lip')) * 4 | M('left_eye') * 8 | M('right_eye') * 16 | M('ears') * 32).astype(np.uint8)
 add('vflags', flags)
 add('template', T.astype(np.float32))
+# zuby: číslo podle FDI (11–18 horní pravé, 21–28 horní levé, 31–38 dolní levé, 41–48 dolní pravé; levá = +x)
+tm = M('teeth'); par = {}
+def root(a):
+  while par.setdefault(a, a) != a: par[a] = par[par[a]]; a = par[a]
+  return a
+for q in Q[tm[Q].all(1)]:
+  for k in range(1, 4): par[root(q[k])] = root(q[0])
+tv = np.where(tm)[0]; comps = {}
+for v in tv: comps.setdefault(root(v), []).append(v)
+tooth = np.zeros(V, np.uint8); upper = M('upper_teeth_and_gums')
+quad = {}
+for c in comps.values():
+  c = np.array(c); cen = T[c].mean(0); up = upper[c].all(); left = cen[0] > 0
+  qd = (2 if left else 1) if up else (3 if left else 4)
+  quad.setdefault(qd, []).append((cen[2], c))
+for qd, lst in quad.items():
+  for k, (_, c) in enumerate(sorted(lst, key=lambda t: -t[0])): tooth[c] = qd * 10 + k + 1
+print('teeth per quadrant', {q: len(l) for q, l in quad.items()})
+add('tooth_id', tooth)
 # class bases (decoder at latent 0) as full meshes, offsets from template
 idS = ss.IdentitySampler()
 G_ = ['FEMALE', 'MALE']; E_ = ['WHITE', 'BLACK', 'ASIAN', 'MIDDLE_EASTERN']
@@ -65,9 +84,12 @@ for e in ['HAPPY', 'SMILE_WIDE', 'SURPRISE', 'PUCKER', 'FUNNELER', 'LIPS_ROLL_IN
           'MOUTH_LEFT', 'MOUTH_RIGHT', 'SQUINT', 'WINK_LEFT', 'WINK_RIGHT', 'COMPRESS_FACE', 'STRETCH_FACE', 'PLATYSMA', 'TONGUE_CENTER']:
   s = np.asarray(exS.sample_expression(getattr(ss.Expression, e), num_samples=64, rng=np.random.default_rng(1)))
   P.append(s.mean(0)); names.append(e.lower())
+K = json.load(open('/tmp/gnm_shape_keys.json'))
+for k, v in K.items(): P.append(np.array(v)); names.append(k)
 add('presets', np.array(P, np.float32), names=names)
 hb = json.dumps(dict(hdr, meta=dict(vertices=V, groups=groups, flags=['exterior', 'nose', 'lips', 'eye_l', 'eye_r', 'ears'],
      license='GNM Head model, Copyright Google LLC, Apache License 2.0, https://github.com/google/GNM', units='mm'))).encode()
+hb += b' ' * ((-(4 + len(hb))) % 8)  # bloky musí začínat na násobku 8 bajtů
 with open(out, 'wb') as f:
   f.write(np.uint32(len(hb)).tobytes()); f.write(hb)
   for b in blocks: f.write(b)
