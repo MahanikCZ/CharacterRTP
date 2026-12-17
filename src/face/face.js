@@ -77,7 +77,7 @@ function ellDist(x, y, z, c, r) {
 }
 
 // ---------- Paprsek proti trojúhelníkům lebky (pro kolíky) ----------
-function raycastMesh(parts, o, d) {
+export function raycastMesh(parts, o, d) {
   let best = Infinity, bn = null;
   for (const { pos, idx } of parts) {
     for (let i = 0; i < idx.length; i += 3) {
