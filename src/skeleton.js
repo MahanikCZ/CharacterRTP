@@ -9,6 +9,7 @@ import { buildThorax, RIB_PROFILES } from './bones/thorax.js';
 import { scapulaBounds, humerusBounds } from './bones/shoulder.js';
 import { vertebraParams } from './bones/vertebra.js';
 import { skullReady, skullParts, skullMetrics } from './bones/skull.js';
+import { FOREARM_L, FOOT_L, HAND_L, ulnaBounds, radiusBounds, carpusBounds, tarsusBounds } from './bones/distal.js';
 
 // Pažní kost (mm šablony): délka od středu hlavice k lokti a poloměr hlavice.
 // Ženy mají hlavici menší (asi 41 mm proti 46 mm průměru), dítě relativně větší.
@@ -18,7 +19,7 @@ const HUMERUS_PROFILES = {
   child6: { L: 316, hr: 24 },
 };
 // Velikost lopatky vůči postavě (žena o něco menší).
-const SCAPULA_SCALE = { male: 1, female: 0.92, child6: 1 };
+const SCAPULA_SCALE = { male: 0.92, female: 0.85, child6: 0.92 };
 import { PRESETS, SHARED } from './anatomy.js';
 
 /**
@@ -97,7 +98,7 @@ export function buildSkeleton(presetId, pose, v, opts = {}) {
   if (organic) {
     // Hrudní koš: žebra, chrupavky a hrudní kost napojené na hrudní obratle.
     thorax = buildThorax({
-      spine, mm2m, notchY, zF: chestZ + cd / 2, halfWidth: 0.88 * (cw / 2),
+      spine, mm2m, notchY, zF: chestZ + 0.35 * cd, halfWidth: 0.95 * (cw / 2),
       profile: RIB_PROFILES[presetId] ?? RIB_PROFILES.male,
     });
     parts.push(...thorax.parts);
@@ -151,7 +152,7 @@ export function buildSkeleton(presetId, pose, v, opts = {}) {
 
     // Ramenní kloub: u procedurálních kostí v rovině těl hrudních obratlů
     // (lopatka leží na zadní straně hrudníku), jinak v rovině kloubů končetin.
-    const shoulderZ = organic ? spine.vertToWorld(9, 0, 0, 0)[2] + 0.006 * H : zBody;
+    const shoulderZ = organic ? spine.vertToWorld(9, 0, 0, 0)[2] + 0.02 * H : zBody;
     const shoulder = vec((s * shoulderSpan) / 2, shoulderY, shoulderZ);
     const elbow = shoulder.clone().addScaledVector(u, v.upperArm * H);
     const wrist = elbow.clone().addScaledVector(u, v.forearm * H);
@@ -185,49 +186,64 @@ export function buildSkeleton(presetId, pose, v, opts = {}) {
       ball(`Rameno_${side}`, shoulder, rS);
       bone(`Pazni_kost_${side}`, shoulder, elbow, 0.5 * (rS + rE) / 2);
     }
-    ball(`Loket_${side}`, elbow, rE);
-    bone(`Predlokti_${side}`, elbow, wrist, 0.5 * (rE + rW) / 2);
-    ball(`Zapesti_${side}`, wrist, rW);
+    if (organic) {
+      // Loketní kloub: loketní kost obemyká kladku, vřetenní kost leží pod hlavičkou
+      // pažní kosti. Předloktí je v pronaci (dlaň dolů), kosti se kříží.
+      const fk = (v.forearm * H) / FOREARM_L; // metry na mm šablony
+      const ex = n.clone().multiplyScalar(-s).toArray(), ey = u.clone().multiplyScalar(-1).toArray();
+      const rot = { ex, ey, ez: [0, 0, 1] };
+      const fp = { side: s };
+      parts.push(sdfPart(`Loketni_kost_${side}`, 'ulna', elbow.toArray(), fk, fp, ulnaBounds(fp), rot));
+      parts.push(sdfPart(`Vretenni_kost_${side}`, 'radius', elbow.toArray(), fk, fp, radiusBounds(fp), rot));
+      // Zápěstí: 8 kůstek jako jeden blok.
+      const hk = (v.hand * H) / HAND_L;
+      parts.push(sdfPart(`Zapestni_kosti_${side}`, 'carpus', wrist.toArray(), hk, fp, carpusBounds(fp), rot));
+      organicHand(side, s, wrist, u, n, w, hk);
+    } else {
+      ball(`Loket_${side}`, elbow, rE);
+      bone(`Predlokti_${side}`, elbow, wrist, 0.5 * (rE + rW) / 2);
+      ball(`Zapesti_${side}`, wrist, rW);
 
-    // Ruka: dlaň (kvádr) a 5 prstů. Délky prstů jsou poměry k délce ruky R.
-    const R = v.hand * H;
-    const f = v.middleFinger / 0.51; // délka prstů vůči výchozí
-    const at = (along, across, normal = 0) =>
-      wrist.clone().addScaledVector(u, along * R).addScaledVector(w, across * R).addScaledVector(n, normal * R);
-    const palmA = 0.04, palmB = 0.47;
-    parts.push(box(`Dlan_${side}`, at((palmA + palmB) / 2, 0),
-      [((palmB - palmA) * R) / 2, 0.05 * R, (SHARED.palmWidth * R) / 2],
-      [u, n, u.clone().cross(n)]));
+      // Ruka: dlaň (kvádr) a 5 prstů. Délky prstů jsou poměry k délce ruky R.
+      const R = v.hand * H;
+      const f = v.middleFinger / 0.51; // délka prstů vůči výchozí
+      const at = (along, across, normal = 0) =>
+        wrist.clone().addScaledVector(u, along * R).addScaledVector(w, across * R).addScaledVector(n, normal * R);
+      const palmA = 0.04, palmB = 0.47;
+      parts.push(box(`Dlan_${side}`, at((palmA + palmB) / 2, 0),
+        [((palmB - palmA) * R) / 2, 0.05 * R, (SHARED.palmWidth * R) / 2],
+        [u, n, u.clone().cross(n)]));
 
-    const fingers = [
-      ['ukazovak', SHARED.fingers.index, 0.17],
-      ['prostrednik', SHARED.fingers.middle, 0.057],
-      ['prstenik', SHARED.fingers.ring, -0.057],
-      ['malicek', SHARED.fingers.little, -0.17],
-    ];
-    const jointR = [0.05, 0.045, 0.038].map((r) => r * R);
-    for (const [name, [meta, ...phal], across] of fingers) {
-      let p = at(SHARED.handCarpus + meta, across);
-      ['MCP', 'PIP', 'DIP'].forEach((j, i) => {
-        ball(`Prst_${name}_${side}_kloub_${j}`, p, jointR[i]);
-        const next = p.clone().addScaledVector(u, phal[i] * f * R);
-        bone(`Prst_${name}_${side}_clanek_${i + 1}`, p, next, 0.8 * (jointR[i + 1] ?? jointR[i]));
-        p = next;
-      });
+      const fingers = [
+        ['ukazovak', SHARED.fingers.index, 0.17],
+        ['prostrednik', SHARED.fingers.middle, 0.057],
+        ['prstenik', SHARED.fingers.ring, -0.057],
+        ['malicek', SHARED.fingers.little, -0.17],
+      ];
+      const jointR = [0.05, 0.045, 0.038].map((r) => r * R);
+      for (const [name, [meta, ...phal], across] of fingers) {
+        let p = at(SHARED.handCarpus + meta, across);
+        ['MCP', 'PIP', 'DIP'].forEach((j, i) => {
+          ball(`Prst_${name}_${side}_kloub_${j}`, p, jointR[i]);
+          const next = p.clone().addScaledVector(u, phal[i] * f * R);
+          bone(`Prst_${name}_${side}_clanek_${i + 1}`, p, next, 0.8 * (jointR[i + 1] ?? jointR[i]));
+          p = next;
+        });
+      }
+      // Palec: vychází z boku zápěstí a míří asi 35° od osy ruky.
+      const [tMeta, tProx, tDist] = SHARED.fingers.thumb;
+      const dt = u.clone().multiplyScalar(Math.cos(0.61)).addScaledVector(w, Math.sin(0.61)).addScaledVector(n, 0.25).normalize();
+      const cmc = at(0.08, 0.16, 0.02);
+      const tMcp = cmc.clone().addScaledVector(dt, tMeta * R);
+      const tIp = tMcp.clone().addScaledVector(dt, tProx * f * R);
+      const tTip = tIp.clone().addScaledVector(dt, tDist * f * R);
+      ball(`Prst_palec_${side}_kloub_CMC`, cmc, jointR[0]);
+      bone(`Prst_palec_${side}_zaprstni_kost`, cmc, tMcp, 0.8 * jointR[0]);
+      ball(`Prst_palec_${side}_kloub_MCP`, tMcp, jointR[0]);
+      bone(`Prst_palec_${side}_clanek_1`, tMcp, tIp, 0.8 * jointR[1]);
+      ball(`Prst_palec_${side}_kloub_IP`, tIp, jointR[1]);
+      bone(`Prst_palec_${side}_clanek_2`, tIp, tTip, 0.8 * jointR[2]);
     }
-    // Palec: vychází z boku zápěstí a míří asi 35° od osy ruky.
-    const [tMeta, tProx, tDist] = SHARED.fingers.thumb;
-    const dt = u.clone().multiplyScalar(Math.cos(0.61)).addScaledVector(w, Math.sin(0.61)).addScaledVector(n, 0.25).normalize();
-    const cmc = at(0.08, 0.16, 0.02);
-    const tMcp = cmc.clone().addScaledVector(dt, tMeta * R);
-    const tIp = tMcp.clone().addScaledVector(dt, tProx * f * R);
-    const tTip = tIp.clone().addScaledVector(dt, tDist * f * R);
-    ball(`Prst_palec_${side}_kloub_CMC`, cmc, jointR[0]);
-    bone(`Prst_palec_${side}_zaprstni_kost`, cmc, tMcp, 0.8 * jointR[0]);
-    ball(`Prst_palec_${side}_kloub_MCP`, tMcp, jointR[0]);
-    bone(`Prst_palec_${side}_clanek_1`, tMcp, tIp, 0.8 * jointR[1]);
-    ball(`Prst_palec_${side}_kloub_IP`, tIp, jointR[1]);
-    bone(`Prst_palec_${side}_clanek_2`, tIp, tTip, 0.8 * jointR[2]);
   }
 
   // ---------- Nohy ----------
@@ -256,30 +272,115 @@ export function buildSkeleton(presetId, pose, v, opts = {}) {
     }
     if (opts.tibia === 'cylinder') bone(`Berec_${side}`, knee, ankle, 0.5 * (rK + rA) / 2);
     else parts.push(loftBone(`Holenni_kost_${side}`, knee, ankle, s, TIBIA, js));
-    ball(`Kotnik_${side}`, ankle, rA);
+    if (organic) {
+      organicFoot(side, s, ankle, v.foot * H);
+    } else {
+      ball(`Kotnik_${side}`, ankle, rA);
 
-    // Chodidlo: nárt (kvádr) od paty ke kloubům prstů, pak 5 prstů.
-    const CH = v.foot * H;
-    const heelZ = zBody - SHARED.ankleFromHeel * CH;
-    const archEnd = 0.72; // nárt končí u kloubu palce, prsty z něj vystupují
-    const archTop = Math.max(0.02 * H, ankleY - 0.4 * rA * js);
-    parts.push(box(`Nart_${side}`, vec(x, archTop / 2, heelZ + (archEnd * CH) / 2),
-      [(SHARED.footWidth * CH) / 2, archTop / 2, (archEnd * CH) / 2]));
+      // Chodidlo: nárt (kvádr) od paty ke kloubům prstů, pak 5 prstů.
+      const CH = v.foot * H;
+      const heelZ = zBody - SHARED.ankleFromHeel * CH;
+      const archEnd = 0.72; // nárt končí u kloubu palce, prsty z něj vystupují
+      const archTop = Math.max(0.02 * H, ankleY - 0.4 * rA * js);
+      parts.push(box(`Nart_${side}`, vec(x, archTop / 2, heelZ + (archEnd * CH) / 2),
+        [(SHARED.footWidth * CH) / 2, archTop / 2, (archEnd * CH) / 2]));
 
-    const toeNames = ['palec', 'druhy', 'treti', 'ctvrty', 'malicek'];
-    const across = [-0.15, -0.07, 0, 0.065, 0.13]; // od palce (uvnitř) ven
+      const toeNames = ['palec', 'druhy', 'treti', 'ctvrty', 'malicek'];
+      const across = [-0.15, -0.07, 0, 0.065, 0.13]; // od palce (uvnitř) ven
+      const tf = v.bigToe / 0.24;
+      SHARED.toes.forEach((lens, i) => {
+        const rMtp = (i === 0 ? 0.045 : 0.03) * CH;
+        const radii = [rMtp, 0.8 * rMtp, 0.65 * rMtp];
+        const joints = lens.length === 2 ? ['MTP', 'IP'] : ['MTP', 'PIP', 'DIP'];
+        let p = vec(x + s * across[i] * CH, rMtp * js, heelZ + SHARED.mtpFromHeel[i] * CH);
+        lens.forEach((len, k) => {
+          ball(`Prst_nohy_${toeNames[i]}_${side}_kloub_${joints[k]}`, p, radii[k]);
+          const next = p.clone().add(vec(0, 0, len * tf * CH));
+          bone(`Prst_nohy_${toeNames[i]}_${side}_clanek_${k + 1}`, p, next, 0.8 * (radii[k + 1] ?? radii[k]));
+          p = next;
+        });
+      });
+    }
+  }
+
+
+  // ---------- Ruka z jednotlivých kostí (procedurální režim) ----------
+  // Šablona v mm pro ruku dlouhou 190 mm: záprstní kosti a články prstů jsou
+  // trubky s rozšířenou bází a hlavičkou; báze článku lehce obepíná hlavičku předchozí kosti.
+  function bonePts(A, B, up, bow, rb, rs, rh, k) {
+    const at = (t) => [0, 1, 2].map((i) => A[i] + (B[i] - A[i]) * t + up[i] * bow * k);
+    return [[A, at(0.3), at(0.7), B], [rb, rs, rs * 1.03, rh].map((r) => r * k)];
+  }
+  function addv(p, d, t) { return [p[0] + d[0] * t, p[1] + d[1] * t, p[2] + d[2] * t]; }
+  function unit(d) { const l = Math.hypot(...d) || 1; return d.map((x) => x / l); }
+  function digit(prefix, side, k, start, dir, up, lens, radii, firstHeadR) {
+    // start = kloub u báze (střed hlavičky předchozí kosti), lens = délky článků v mm.
+    let p = start, prevR = firstHeadR;
+    lens.forEach((len, i) => {
+      const [rb, rs, rh] = radii[i];
+      const last = i === lens.length - 1;
+      const A = addv(p, dir, (prevR + 0.5 + 0.6 * rb) * k); // báze článku obepíná hlavičku předchozí kosti
+      const next = addv(p, dir, len * k);
+      const B = last ? addv(next, dir, -rh * k) : next;
+      const [ctrl, rr] = bonePts(A, B, up, last ? 0 : -0.6, rb, rs, rh, k);
+      parts.push(tube(`${prefix}_clanek_${i + 1}_${side}`, ctrl, rr, { step: 0.003, seg: 12 }));
+      p = next; prevR = rh;
+    });
+  }
+  function organicHand(side, s, wrist, u, n, w, k) {
+    const R0 = HAND_L, f = v.middleFinger / 0.51;
+    const U = u.toArray(), W = w.toArray(), D = n.clone().multiplyScalar(-1).toArray(); // D = hřbet ruky
+    const at = (along, across, dorsal = 0) => wrist.toArray().map((c, i) => c + (U[i] * along + W[i] * across + D[i] * dorsal) * k);
+    const fingers = [
+      ['ukazovak', SHARED.fingers.index, 0.17, 1, [6.2, 4.2, 6], 1],
+      ['prostrednik', SHARED.fingers.middle, 0.057, 3, [6.5, 4.3, 6.2], 1.05],
+      ['prstenik', SHARED.fingers.ring, -0.057, 2, [5.6, 3.7, 5.4], 0.95],
+      ['malicek', SHARED.fingers.little, -0.17, 0, [5.4, 3.6, 5], 0.85],
+    ];
+    const PH = [[5.4, 3.8, 4.4], [4.4, 3.1, 3.6], [3.7, 2.5, 3.0]];
+    for (const [name, [meta, ...phal], across, arch, mr, fac] of fingers) {
+      const mcp = at((SHARED.handCarpus + meta) * R0, across * R0, arch);
+      const base = at(33 + mr[0] * 0.7, 0.62 * across * R0 + 2, arch * 0.5);
+      const [ctrl, rr] = bonePts(base, mcp, D, 1.5, ...mr, k);
+      parts.push(tube(`Zaprstni_kost_${name}_${side}`, ctrl, rr, { step: 0.003, seg: 12 }));
+      digit(`Prst_${name}`, side, k, mcp, U, D, phal.map((l) => l * R0 * f), PH.map((r) => r.map((x) => x * fac)), mr[2]);
+    }
+    // Palec: záprstní kost z mnohohranné kosti, asi 35° od osy ruky, 2 články.
+    const [tMeta, tProx, tDist] = SHARED.fingers.thumb;
+    const dt = unit([0, 1, 2].map((i) => U[i] * Math.cos(0.61) + W[i] * Math.sin(0.61) - D[i] * 0.25));
+    const cmc = at(27, 25, -4); // kloub na mnohohranné kosti (distální řada zápěstí)
+    const tm = [7, 5, 6.5];
+    const tMcp = addv(cmc, dt, tMeta * R0 * k);
+    const [ctrl, rr] = bonePts(addv(cmc, dt, tm[0] * k), tMcp, D, 1.2, ...tm, k);
+    parts.push(tube(`Zaprstni_kost_palec_${side}`, ctrl, rr, { step: 0.003, seg: 12 }));
+    digit('Prst_palec', side, k, tMcp, dt, D, [tProx, tDist].map((l) => l * R0 * f), [[6.6, 4.8, 5.4], [5.6, 3.9, 4.6]], tm[2]);
+  }
+
+  // ---------- Chodidlo z jednotlivých kostí (procedurální režim) ----------
+  // Šablona v mm pro chodidlo 267 mm, počátek ve středu hlezenního kloubu
+  // (podlaha asi 84 mm pod ním). Zánártí je jeden blok, nártní kosti a prsty trubky.
+  function organicFoot(side, s, ankle, CH) {
+    const k = CH / FOOT_L, A0 = ankle.toArray();
+    const P = (q) => [A0[0] + s * q[0] * k, A0[1] + q[1] * k, A0[2] + q[2] * k];
+    const tp = { side: s };
+    parts.push(sdfPart(`Zanartni_kosti_${side}`, 'tarsus', A0, k, tp, tarsusBounds(tp)));
+    const names = ['palec', 'druhy', 'treti', 'ctvrty', 'malicek'];
+    const floor = -A0[1] / k; // podlaha v mm šablony
+    const bases = [[-16, -44, 73], [-4, -41, 70], [8, -44, 69], [17, -54, 62], [25, -60, 58]];
+    const across = [-0.15, -0.07, 0, 0.065, 0.13];
+    const MT = [[11, 7.5, 9.5], [7, 4.5, 6], [7, 4.5, 6], [7, 4.3, 5.8], [8, 4.3, 5.6]];
+    const fac = [1, 0.95, 0.9, 0.85, 0.8];
     const tf = v.bigToe / 0.24;
     SHARED.toes.forEach((lens, i) => {
-      const rMtp = (i === 0 ? 0.045 : 0.03) * CH;
-      const radii = [rMtp, 0.8 * rMtp, 0.65 * rMtp];
-      const joints = lens.length === 2 ? ['MTP', 'IP'] : ['MTP', 'PIP', 'DIP'];
-      let p = vec(x + s * across[i] * CH, rMtp * js, heelZ + SHARED.mtpFromHeel[i] * CH);
-      lens.forEach((len, k) => {
-        ball(`Prst_nohy_${toeNames[i]}_${side}_kloub_${joints[k]}`, p, radii[k]);
-        const next = p.clone().add(vec(0, 0, len * tf * CH));
-        bone(`Prst_nohy_${toeNames[i]}_${side}_clanek_${k + 1}`, p, next, 0.8 * (radii[k + 1] ?? radii[k]));
-        p = next;
-      });
+      const headY = floor + MT[i][2] + (i === 0 ? 3.5 : 4);
+      const head = P([across[i] * FOOT_L, headY, (SHARED.mtpFromHeel[i] - SHARED.ankleFromHeel) * FOOT_L]);
+      const base = P(bases[i]);
+      const dir = unit([0, 1, 2].map((j) => head[j] - base[j]));
+      const [ctrl, rr] = bonePts(addv(base, dir, MT[i][0] * 0.6 * k), head, [0, 1, 0], 3, ...MT[i], k);
+      parts.push(tube(`Nartni_kost_${names[i]}_${side}`, ctrl, rr, { step: 0.003, seg: 12 }));
+      const tdir = unit([0, i === 0 ? -0.04 : -0.07, 1]);
+      const radii = i === 0 ? [[8, 6, 7], [7, 5, 6.5]] : [[5, 3.6, 4.2], [4, 3, 3.4], [3.4, 2.5, 3]].map((r) => r.map((x) => x * fac[i]));
+      digit(`Prst_nohy_${names[i]}`, side, k, head, tdir, [0, 1, 0], lens.map((l) => l * FOOT_L * tf), radii, MT[i][2]);
     });
   }
 

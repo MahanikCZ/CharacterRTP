@@ -251,6 +251,39 @@ export const library = [
     ],
   },
   {
+    id: 'ruka', name: 'Loket, předloktí a ruka', lengthCm: 0,
+    // Konec pažní kosti, loketní a vřetenní kost, zápěstí (jeden blok), záprstí a prsty.
+    build: (lib) => {
+      const id = lib.profile ?? 'male';
+      return buildSkeleton(id, 'A', { ...PRESETS[id].values }, { tibia: 'organic' })
+        .filter((p) => /_L$/.test(p.name) && /^(Pazni_kost|Loketni_kost|Vretenni_kost|Zapestni_kosti|Zaprstni_kost|Prst_(?!nohy))/.test(p.name));
+    },
+    info: (parts, lib) => {
+      const pr = PRESETS[lib.profile ?? 'male'], H = pr.values.heightCm;
+      return `${pr.label}, levá paže. Předloktí ${mm(pr.values.forearm * H)} cm, ruka ${mm(pr.values.hand * H)} cm. ` +
+        'Loketní kost obemyká kladku pažní kosti, vřetenní kost leží pod její hlavičkou; předloktí je v pronaci ' +
+        '(dlaň dolů), takže se kosti kříží. Zápěstí je zjednodušené do jednoho bloku, ' +
+        `ruka má 5 záprstních kostí a 14 článků prstů (${parts.length} dílů).`;
+    },
+    props: [{ key: 'profile', label: 'Postava', type: 'select', store: 'lib', options: profileOptions }],
+  },
+  {
+    id: 'chodidlo', name: 'Kotník a chodidlo', lengthCm: 0,
+    // Dolní konce bércových kostí, zánártí (jeden blok), nártní kosti a prsty.
+    build: (lib) => {
+      const id = lib.profile ?? 'male';
+      return buildSkeleton(id, 'A', { ...PRESETS[id].values }, { tibia: 'organic' })
+        .filter((p) => /_L$/.test(p.name) && /^(Holenni_kost|Lytkova_kost|Zanartni_kosti|Nartni_kost|Prst_nohy)/.test(p.name));
+    },
+    info: (parts, lib) => {
+      const pr = PRESETS[lib.profile ?? 'male'], H = pr.values.heightCm;
+      return `${pr.label}, levá noha. Chodidlo ${mm(pr.values.foot * H)} cm. Hlezenní kost s kladkou pod holenní kostí ` +
+        'mezi oběma kotníky, patní kost, kost loďkovitá, krychlová a klínové jsou zjednodušené do jednoho bloku. ' +
+        `Podélná klenba, 5 nártních kostí a 14 článků prstů (${parts.length} dílů).`;
+    },
+    props: [{ key: 'profile', label: 'Postava', type: 'select', store: 'lib', options: profileOptions }],
+  },
+  {
     id: 'lebka', name: 'Lebka a dolní čelist', lengthCm: 100, // lengthCm tu znamená měřítko v %
     // Lebka ze skutečného modelu (mm, frankfurtská rovina) s oddělenou čelistí
     // a kraniometrickými body, ze kterých se později budou počítat varianty.

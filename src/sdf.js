@@ -5,10 +5,12 @@ import { pelvisDistance } from './bones/pelvis.js';
 import { fibulaDistance, patellaDistance, meniscusDistance } from './bones/knee.js';
 import { sternumDistance, scapulaDistance, humerusDistance } from './bones/shoulder.js';
 import { gridDistance } from './bones/grid.js';
+import { ulnaDistance, radiusDistance, carpusDistance, tarsusDistance } from './bones/distal.js';
 
 const MM_SHAPES = { vert: vertebraDistance, disc: discDistance, sacrum: sacrumDistance, femur: femurDistance, pelvis: pelvisDistance,
   fibula: fibulaDistance, patella: patellaDistance, meniscus: meniscusDistance,
-  sternum: sternumDistance, scapula: scapulaDistance, humerus: humerusDistance };
+  sternum: sternumDistance, scapula: scapulaDistance, humerus: humerusDistance,
+  ulna: ulnaDistance, radius: radiusDistance, carpus: carpusDistance, tarsus: tarsusDistance };
 
 /**
  * Vzdálenostní pole (SDF) těles postavy. Pro bod v prostoru vrací vzdálenost
@@ -67,7 +69,7 @@ export function shapeDistance(s, x, y, z) {
     return mmFn(s.p, (dx * R[0] + dy * R[1] + dz * R[2]) / s.s, (dx * R[3] + dy * R[4] + dz * R[5]) / s.s,
       (dx * R[6] + dy * R[7] + dz * R[8]) / s.s) * s.s;
   }
-  if (s.t === 'tube') return tubeDistance(s, x, y, z);
+  if (s.t === 'tube') return tubeDistance(s, x, y, z) - (s.off ?? 0);
   if (s.t === 'grid') {
     const dx = x - s.c[0], dy = y - s.c[1], dz = z - s.c[2], R = s.R;
     return gridDistance(s.g, (dx * R[0] + dy * R[1] + dz * R[2]) / s.s, (dx * R[3] + dy * R[4] + dz * R[5]) / s.s,

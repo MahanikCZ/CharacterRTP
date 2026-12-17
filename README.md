@@ -197,3 +197,21 @@ minimálním řezem, zjednodušení na 40 000 + 10 000 trojúhelníků a 41 kran
 
 Zatím je to jeden tvar (průměrný dospělý muž), u ženy a dítěte jen zmenšený. Další krok: varianty podle pohlaví,
 věku a populace deformací přes měřicí body (thin-plate spline, cílové míry z databáze Howells).
+
+## Loket, předloktí, ruka, kotník a chodidlo
+
+- `src/bones/distal.js` – loketní a vřetenní kost (předloktí v pronaci, kosti se kříží), zápěstí jako jeden blok
+  (8 kůstek zjednodušeno, s karpálním tunelem) a zánártí jako jeden blok (hlezenní kost s kladkou, patní,
+  loďkovitá, krychlová a klínové kosti, podélná klenba).
+- Záprstní a nártní kosti a články prstů jsou trubky s rozšířenou bází a hlavičkou (`tube`), délky podle `SHARED`.
+- Dolní konec pažní kosti má nově hrany končící nadkůstky místo plochého kvádru.
+- Knihovna: „Loket, předloktí a ruka“ a „Kotník a chodidlo“.
+- Pro spojené tělo se tenké trubky (konce prstů) zesílí na poloměr asi 0,9 krychličky, aby se nerozpadly.
+
+### Revize proporcí (muž 175,5 cm)
+Délky kostí v kostře proti průměrům z literatury: pažní 349 mm (315–345, měřeno i s hlavicí), vřetenní 256 (235–265),
+loketní 282 (255–285), stehenní 461 (440–475), holenní ~418 (365–400, měřeno úhlopříčně), klíční ~165 (140–160),
+lopatka výška 163 (150–175), hrudník 284 × 213 mm, pánev 273 mm, lebka 218 mm, ruka 187 mm, chodidlo (kosti) 259 mm.
+Opraveno: střed hlezenního kloubu 0,048 H (84 mm; dřív 68 mm, chodidlo bylo nízké), poměr bérce ke stehnu 0,90
+(dřív 1,00, bérec byl dlouhý), hrudní kost o 3 cm blíž páteři (hrudník byl hluboký), hrudník o 8 % širší,
+ramenní klouby o 2,5 cm vpředu (klíční kost mířila moc dozadu), lopatky o 8 % menší.

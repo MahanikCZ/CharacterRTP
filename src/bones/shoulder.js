@@ -110,7 +110,10 @@ export function humerusDistance(p, x0, y, z) {
   // Drsnatina pro deltový sval (zevně v polovině dříku).
   d = addCapsule(d, 6, x, y, z, [hr * 0.45 + 10, -0.36 * L, 2], [hr * 0.4 + 9, -0.5 * L, 3], 3.5, 2.5);
   // Rozšíření nad loktem, kladka, hlavička, vnitřní nadkůstek.
-  d = smin(d, plate(x, y, z, [2, -L + 75, -1], [0, -L + 14, -3], [1, 0, 0], 9, 29, 9, 9), k);
+  // Dolní konec: tenká trojúhelníková ploška mezi dvěma hranami, které končí nadkůstky.
+  d = smin(d, plate(x, y, z, [2, -L + 80, -2], [-3, -L + 16, -4], [1, 0, 0], 8, 22, 8, 6.5), k);
+  d = smin(d, capsule(x, y, z, [9, -L + 92, -1], [23, -L + 14, -1], 4.5, 6), 5);
+  d = smin(d, capsule(x, y, z, [-5, -L + 88, -2], [-29, -L + 14, -3], 4.5, 6.5), 5);
   d = smin(d, Math.sqrt((x - 13) ** 2 + (y + L - 2) ** 2 + (z - 5) ** 2) - 10, 3);
   d = smin(d, capsule(x, y, z, [-24, -L + 2, 0], [1, -L + 2, 0], 11), 3);
   d = smin(d, ellipsoid(x, y, z, [-30, -L + 14, -2], [8, 9, 8]), 4);

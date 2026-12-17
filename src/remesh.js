@@ -23,6 +23,8 @@ export function remesh(shapes, { cell, blend, smooth = 4 }, progress = () => {})
   // Tenké kosti lebky (jařmové oblouky, stěny očnic) jsou tenčí než krychlička
   // sítě a mřížka by je minula (díry). Proto se lebka pro síť mírně „nafoukne“.
   for (const s of S) if (s.t === 'grid') s.off = Math.min(0.45 * cell, 3 * s.s);
+  // Stejně u tenkých trubek (konce prstů): aby se nerozpadly, mají poloměr aspoň asi 0,9 krychličky.
+  for (const s of S) if (s.t === 'tube') s.off = Math.max(0, Math.min(0.6 * cell, 0.9 * cell - Math.min(...s.r)));
   const B = 8; // velikost bloku v krychličkách
   const pad = blend + 3 * cell;
 
