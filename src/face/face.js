@@ -103,7 +103,7 @@ function raycastMesh(parts, o, d) {
 }
 
 /** Kolíky tloušťky tkání: základna na kosti, směr a délka. */
-function placePegs(G, sex, age, bmi) {
+export function placePegs(G, sex, age, bmi) {
   const L = G.lm, pegs = [];
   for (const p of TISSUE_POINTS) {
     const t = tissueDepth(p, sex, age, bmi);
@@ -125,7 +125,7 @@ function placePegs(G, sex, age, bmi) {
 }
 
 // ---------- Pravidla pro oči, nos, ústa a krk ----------
-function featureRules(G, pegs, sex, age, bmi) {
+export function featureRules(G, pegs, sex, age, bmi) {
   const L = G.lm;
   const size = len(L.glabella[0] - L.opisthocranion[0], L.glabella[1] - L.opisthocranion[1], L.glabella[2] - L.opisthocranion[2]) / 186;
   const faceH = L.nasion[1] - L.menton[1];
