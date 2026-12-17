@@ -193,7 +193,19 @@ const transformAll = (P, T) => { const W = new Float64Array(P.length); for (let 
  * G: geometrie lebky (skullGeometry), opts: { sex, age, bmi, pop, eth, lam, features: {nos, vacky, vicka, rty, age} }
  * Vrací { positions: Float32Array V*3 (mm, souřadnice lebky), xf, residual, hits, pegs }.
  */
+let lastFit = null; // poslední napasování (posuvníky rysů pak nemusí pasovat znovu)
 export function fitGnmHead(G, opts) {
+  const fitKey = JSON.stringify([G.lm, opts.sex, opts.age, opts.bmi, opts.pop, opts.eth, opts.lam, opts.iters]);
+  if (lastFit?.key !== fitKey) lastFit = { key: fitKey, ...fitCore(G, opts) };
+  const { P0, T, residual, hits, eth, pegs } = lastFit;
+  const P = P0.slice();
+  // Úpravy rysů (posuvníky): přičtou se k napasované hlavě.
+  for (const [k, v] of Object.entries(opts.features ?? {})) if (v && D.dirs[k]) addIdentity(P, D.dirs[k], v);
+  const W = transformAll(P, T);
+  return { positions: Float32Array.from(W), xf: T, residual, hits, eth, pegs };
+}
+
+function fitCore(G, opts) {
   const { sex = 1, age = 30, bmi = 23, pop = 'eu', lam = 1, iters = 8 } = opts;
   const eth = opts.eth && opts.eth !== 'auto' ? opts.eth : POP_ETH[pop] ?? 'WHITE';
   const pegs = placePegs(G, sex, age, bmi), F = featureRules(G, pegs, sex, age, bmi);
@@ -282,12 +294,7 @@ export function fitGnmHead(G, opts) {
     residual /= X.length;
   }
 
-  // Úpravy rysů (posuvníky): přičtou se k napasované hlavě.
-  const feat = opts.features ?? {};
-  for (const [k, v] of Object.entries(feat)) if (v && D.dirs[k]) addIdentity(P, D.dirs[k], v);
-
-  const W = transformAll(P, T);
-  return { positions: Float32Array.from(W), xf: T, residual, hits, eth, pegs };
+  return { P0: P, T, residual, hits, eth, pegs };
 }
 
 /** Posuny mimiky v souřadnicích lebky (otočení a měřítko jako hlava). */

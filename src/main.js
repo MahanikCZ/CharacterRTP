@@ -18,7 +18,7 @@ import FaceWorker from './face/face.worker.js?worker&inline';
 import { setFaceRequester, storeFace, faceFailed } from './face/parts.js';
 import GnmWorker from './face/gnm.worker.js?worker&inline';
 import gnmBinUrl from './assets/gnm_head.bin?url';
-import { setGnmRequester, setGnmTopology, storeGnm, gnmFailed } from './face/gnmparts.js';
+import { setGnmRequester, setGnmTopology, storeGnm, gnmFailed, GNM_FEATURE_DEFAULTS } from './face/gnmparts.js';
 
 // Lebka: binární data jsou vložená přímo v kódu (base64), takže fungují
 // v aplikaci i v náhledu bez stahování souborů.
@@ -36,7 +36,7 @@ const state = {
   lib: { open: false, item: 'tibia', lengthCm: 42.3, thick: 1, side: 'L', rings: 'on', level: 12, profile: 'male', jawDeg: 0, marks: 'on',
     skSex: 1, skAge: 25, skPop: 'eu', skBrow: 0, skChin: 0, skJaw: 0,
     fcSex: 1, fcAge: 30, fcBmi: 23, fcPop: 'eu', fcView: 'skin',
-    gnSex: 1, gnAge: 30, gnBmi: 23, gnPop: 'eu', gnEth: 'auto', gnNose: 0, gnBags: 0, gnLids: 0, gnLips: 0, gnExpr: 'none', gnExprAmt: 100, gnView: 'skin' },
+    gnSex: 1, gnAge: 30, gnBmi: 23, gnPop: 'eu', gnEth: 'auto', ...GNM_FEATURE_DEFAULTS, gnExpr: 'none', gnExprAmt: 100, gnView: 'skin' },
   exp: { view: 'parts', wire: 'on', cellMm: 5, blendCm: 1, content: 'mesh', format: 'glb' },
 };
 function loadPreset(id) {

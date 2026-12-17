@@ -9,7 +9,7 @@ import { PRESETS } from '../anatomy.js';
 import { skullParts, skullGeometry, skullReady } from '../bones/skull.js';
 import { POPULATIONS, MEASURES } from '../bones/skullvariant.js';
 import { faceParts, faceInfo, faceFor } from '../face/parts.js';
-import { gnmParts, gnmInfo, gnmFor, EXPRESSION_LABELS, gnmEthOptions } from '../face/gnmparts.js';
+import { gnmParts, gnmInfo, gnmFor, EXPRESSION_LABELS, gnmEthOptions, GNM_FEATURES } from '../face/gnmparts.js';
 
 const popOptions = Object.entries(POPULATIONS).map(([value, p]) => ({ value, label: p.label }));
 
@@ -377,10 +377,7 @@ export const library = [
       { key: 'gnBmi', label: 'Postava (BMI: 17 hubená, 22 normální, 30+ obézní)', unit: 'BMI', min: 16, max: 38, step: 0.5, store: 'lib' },
       { key: 'gnPop', label: 'Populace (tvar lebky)', type: 'select', store: 'lib', options: popOptions },
       { key: 'gnEth', label: 'Rysy měkkých tkání', type: 'select', store: 'lib', options: gnmEthOptions },
-      { key: 'gnNose', label: 'Nos (− kratší, + dlouhý a špičatý)', unit: '×', min: -1, max: 1.5, step: 0.05, store: 'lib' },
-      { key: 'gnBags', label: 'Váčky pod očima', unit: '×', min: -1, max: 1.5, step: 0.05, store: 'lib' },
-      { key: 'gnLids', label: 'Povislá víčka', unit: '×', min: -1, max: 1.5, step: 0.05, store: 'lib' },
-      { key: 'gnLips', label: 'Rty (− tenké, + plné)', unit: '×', min: -1, max: 1.5, step: 0.05, store: 'lib' },
+      ...GNM_FEATURES.map((f) => ({ key: f.key, label: f.label, unit: '×', min: -1.5, max: 1.5, step: 0.05, store: 'lib' })),
       { key: 'gnExpr', label: 'Mimika (náhled)', type: 'select', store: 'lib', options: [{ value: 'none', label: 'Neutrální' },
         ...Object.entries(EXPRESSION_LABELS).map(([value, label]) => ({ value, label }))] },
       { key: 'gnExprAmt', label: 'Síla mimiky', unit: '%', min: 0, max: 150, step: 5, store: 'lib' },

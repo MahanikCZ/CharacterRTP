@@ -34,12 +34,38 @@ const ETH_OPTIONS = [
   { value: 'ASIAN', label: 'Východoasijské' }, { value: 'MIDDLE_EASTERN', label: 'Blízký východ' },
 ];
 
+/** Posuvníky rysů: klíč v knihovně → směr v datech GNM (viz tools/face/gnm/feature_dirs.py). */
+export const GNM_FEATURES = [
+  { key: 'gnNoseLen', dir: 'nos_delka', label: 'Nos: délka' },
+  { key: 'gnNoseProj', dir: 'nos_vystouplost', label: 'Nos: vystouplost (jak trčí dopředu)' },
+  { key: 'gnNoseW', dir: 'nos_sirka', label: 'Nos: šířka křídel' },
+  { key: 'gnNoseTip', dir: 'nos_spicka', label: 'Nos: špička (− dolů, + nahoru)' },
+  { key: 'gnNoseBridge', dir: 'nos_hrbet', label: 'Nos: hřbet (− plochý, + vysoký)' },
+  { key: 'gnNose', dir: 'nos', label: 'Nos: celkově dlouhý a špičatý' },
+  { key: 'gnEyeSpace', dir: 'oci_rozestup', label: 'Oči: rozestup' },
+  { key: 'gnEyeDepth', dir: 'oci_hloubka', label: 'Oči: hloubka (− vystouplé, + hluboko)' },
+  { key: 'gnEyeTilt', dir: 'oci_sklon', label: 'Oči: sklon (+ vnější koutky nahoru)' },
+  { key: 'gnEyeSize', dir: 'oci_velikost', label: 'Oči: otevření' },
+  { key: 'gnLids', dir: 'vicka', label: 'Oči: povislá víčka' },
+  { key: 'gnBags', dir: 'vacky', label: 'Oči: váčky' },
+  { key: 'gnBrow', dir: 'oboci', label: 'Nadočnicové oblouky' },
+  { key: 'gnCheek', dir: 'licni_kosti', label: 'Lícní kosti' },
+  { key: 'gnLips', dir: 'rty', label: 'Rty: plnost' },
+  { key: 'gnMouthW', dir: 'usta_sirka', label: 'Rty: šířka úst' },
+  { key: 'gnUpperLip', dir: 'ret_horni_vyska', label: 'Rty: výška horního rtu' },
+  { key: 'gnChinProj', dir: 'brada_vysunuti', label: 'Brada: vysunutí' },
+  { key: 'gnChinH', dir: 'brada_vyska', label: 'Brada: výška' },
+  { key: 'gnChinW', dir: 'brada_sirka', label: 'Brada: šířka' },
+  { key: 'gnJawW', dir: 'celist_sirka', label: 'Čelist: šířka' },
+];
+export const GNM_FEATURE_DEFAULTS = Object.fromEntries(GNM_FEATURES.map((f) => [f.key, 0]));
+
 /** Nastavení z knihovny → varianta lebky a volby napasování. */
 function settings(lib) {
   const variant = { sex: lib.gnSex, age: Math.min(30, lib.gnAge), pop: lib.gnPop, indiv: {}, shape: {} };
   const opts = {
     sex: lib.gnSex, age: lib.gnAge, bmi: lib.gnBmi, pop: lib.gnPop, eth: lib.gnEth,
-    features: { nos: lib.gnNose, vacky: lib.gnBags, vicka: lib.gnLids, rty: lib.gnLips },
+    features: Object.fromEntries(GNM_FEATURES.map((f) => [f.dir, lib[f.key] ?? 0])),
   };
   return { variant, opts };
 }
