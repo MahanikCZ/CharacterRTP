@@ -8,3 +8,6 @@ Weights download from huggingface.co on first run (~53 MB).
 - attributes_pool.py: samples 2000 identities and measures cheek width, ear, nose, lips, chin.
 - body_types.py: fat/thin and age-like directions regressed from the pool.
 - feature_edit.py: regularised least-squares edit of identity params to hit local targets (nose, eye bags, lids, lips). Same solver will fit the head to skull tissue pegs.
+- export_skull.mjs: skull mesh + tissue pegs + feature targets (eyes, nose tip, mouth) to JSON.
+- fit_skull.py: alternates similarity alignment and regularised identity solve so GNM skin hits peg depths along their rays, eyeballs sit in orbits, nose tip and mouth corners follow the forensic rules. Typical result: 45 pegs hit, mean residual ~1.5 mm.
+- render_fit.py: viewer JSONs (face alone, skull with see-through skin).
