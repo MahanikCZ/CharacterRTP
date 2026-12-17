@@ -5,7 +5,10 @@ import { pelvisDistance } from './bones/pelvis.js';
 import { fibulaDistance, patellaDistance, meniscusDistance } from './bones/knee.js';
 import { sternumDistance, scapulaDistance, humerusDistance } from './bones/shoulder.js';
 import { gridDistance } from './bones/grid.js';
+import { evalTps } from './bones/tps.js';
 import { ulnaDistance, radiusDistance, carpusDistance, tarsusDistance } from './bones/distal.js';
+
+const TPS_OUT = [0, 0, 0]; // výsledek inverzní spline lebky (bez alokace v každém bodě)
 
 const MM_SHAPES = { vert: vertebraDistance, disc: discDistance, sacrum: sacrumDistance, femur: femurDistance, pelvis: pelvisDistance,
   fibula: fibulaDistance, patella: patellaDistance, meniscus: meniscusDistance,
@@ -72,8 +75,15 @@ export function shapeDistance(s, x, y, z) {
   if (s.t === 'tube') return tubeDistance(s, x, y, z) - (s.off ?? 0);
   if (s.t === 'grid') {
     const dx = x - s.c[0], dy = y - s.c[1], dz = z - s.c[2], R = s.R;
-    return gridDistance(s.g, (dx * R[0] + dy * R[1] + dz * R[2]) / s.s, (dx * R[3] + dy * R[4] + dz * R[5]) / s.s,
-      (dx * R[6] + dy * R[7] + dz * R[8]) / s.s) * s.s - (s.off ?? 0);
+    let lx = (dx * R[0] + dy * R[1] + dz * R[2]) / s.s, ly = (dx * R[3] + dy * R[4] + dz * R[5]) / s.s,
+      lz = (dx * R[6] + dy * R[7] + dz * R[8]) / s.s;
+    if (s.tps) {
+      // Varianta lebky: bod se vrátí do původní lebky (inverzní spline), kde je
+      // uložené pole; vzdálenost se přepočte průměrným zvětšením k.
+      evalTps(s.tps, lx, ly, lz, TPS_OUT);
+      return gridDistance(s.g, TPS_OUT[0], TPS_OUT[1], TPS_OUT[2]) * s.scale * s.s - (s.off ?? 0);
+    }
+    return gridDistance(s.g, lx, ly, lz) * s.s - (s.off ?? 0);
   }
   if (s.t === 'ell') {
     const dx = x - s.c[0], dy = y - s.c[1], dz = z - s.c[2];

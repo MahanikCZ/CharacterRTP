@@ -34,6 +34,23 @@ import { PRESETS, SHARED } from './anatomy.js';
  * @param v hodnoty posuvníků (poměry k výšce, viz anatomy.js)
  * @param opts { tibia: 'organic' | 'cylinder' } tvar kostí nohou a pánve (procedurální, nebo primitiva)
  */
+/**
+ * Varianta lebky z parametrů postavy: pohlaví, věk, populace a individuální
+ * násobky. Šířka a délka hlavy mění šířku a délku mozkovny (proti výchozí hodnotě presetu).
+ */
+export function skullVariantFor(presetId, v, pop = 'eu') {
+  const d = PRESETS[presetId]?.values ?? PRESETS.male.values;
+  const r = (x) => Math.round(x * 1e4) / 1e4;
+  return {
+    sex: r(v.skullSex ?? d.skullSex ?? 1), age: r(v.skullAge ?? d.skullAge ?? 25), pop,
+    indiv: {
+      XCB: r((v.headWidth ?? d.headWidth) / d.headWidth), GOL: r((v.headLength ?? d.headLength) / d.headLength),
+      ZYB: r(v.faceWidth ?? 1), NPH: r(v.faceHeight ?? 1), NLB: r(v.noseWidth ?? 1), GOG: r(v.jawWidth ?? 1),
+    },
+    shape: { brow: r(v.browMm ?? 0), chin: r(v.chinMm ?? 0), jaw: r(v.jawMm ?? 0) },
+  };
+}
+
 export function buildSkeleton(presetId, pose, v, opts = {}) {
   const P = PRESETS[presetId];
   const fx = P.fixed;
@@ -65,9 +82,10 @@ export function buildSkeleton(presetId, pose, v, opts = {}) {
   // Lebka (je-li načtená): měřítko a výška. Páteř pak sahá až pod velký
   // týlní otvor (horní okraj C1 asi 10 mm pod basionem, hrot zubu C2 těsně pod ním), krk má správnou délku.
   const withSkull = opts.tibia !== 'cylinder' && skullReady();
+  const skullVariant = skullVariantFor(presetId, v, opts.skullPop);
   let skull = null;
   if (withSkull) {
-    const sm = skullMetrics();
+    const sm = skullMetrics(skullVariant);
     // Výška lebky (temeno – brada) je asi 95 % výšky hlavy, zbytek jsou měkké tkáně.
     const s = (0.955 * v.head * H) / sm.height; // metry na mm modelu
     const cy = H - 0.0045 * (H / 1.755) - sm.top * s;
@@ -81,7 +99,7 @@ export function buildSkeleton(presetId, pose, v, opts = {}) {
   if (skull) {
     // Lebka s dolní čelistí ze skutečného modelu; velký týlní otvor leží nad nosičem (C1).
     const c1 = spine.vertToWorld(0, 0, 0, 0);
-    parts.push(...skullParts({ c: [0, skull.cy, c1[2] - skull.sm.fmZ * skull.s], s: skull.s, jaw: opts.jaw ?? 0 }));
+    parts.push(...skullParts({ c: [0, skull.cy, c1[2] - skull.sm.fmZ * skull.s], s: skull.s, jaw: opts.jaw ?? 0, variant: skullVariant }));
   } else {
     ellipsoidPart('Hlava', vec(0, H - (v.head * H) / 2, zBody + 0.2 * v.headLength * H),
       [(v.headWidth * H) / 2, (v.head * H) / 2, (v.headLength * H) / 2]);

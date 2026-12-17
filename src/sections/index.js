@@ -6,7 +6,10 @@ import { FEMUR_PROFILES, femurBounds } from '../bones/femur.js';
 import { FIBULA, fibulaBounds } from '../bones/knee.js';
 import { buildSkeleton } from '../skeleton.js';
 import { PRESETS } from '../anatomy.js';
-import { skullParts, skullLandmarks, skullReady } from '../bones/skull.js';
+import { skullParts, skullGeometry, skullReady } from '../bones/skull.js';
+import { POPULATIONS, MEASURES } from '../bones/skullvariant.js';
+
+const popOptions = Object.entries(POPULATIONS).map(([value, p]) => ({ value, label: p.label }));
 
 // Sekce v levém panelu a jejich posuvníky. Pravý panel se z těchto definic
 // vygeneruje sám. Hodnoty se ukládají jako poměry (viz anatomy.js), posuvníky
@@ -27,6 +30,17 @@ export const sections = [
       { key: 'head', label: 'Výška hlavy (temeno–brada)', base: 'H' },
       { key: 'headWidth', label: 'Šířka hlavy', base: 'H' },
       { key: 'headLength', label: 'Délka hlavy (čelo–týl)', base: 'H' },
+      // Lebka: tvar podle pohlaví, věku a populace (deformace přes měřicí body).
+      { key: 'skullSex', label: 'Lebka: pohlavní znaky (0 žena, 1 muž)', unit: '0–1', step: 0.01 },
+      { key: 'skullAge', label: 'Lebka: věk', unit: 'roky', step: 0.5 },
+      { key: 'skullPop', label: 'Lebka: populace', type: 'select', store: 'state', options: popOptions },
+      { key: 'faceWidth', label: 'Lebka: šířka obličeje', unit: '×', step: 0.01 },
+      { key: 'faceHeight', label: 'Lebka: výška obličeje', unit: '×', step: 0.01 },
+      { key: 'noseWidth', label: 'Lebka: šířka nosního otvoru', unit: '×', step: 0.01 },
+      { key: 'jawWidth', label: 'Lebka: šířka dolní čelisti', unit: '×', step: 0.01 },
+      { key: 'browMm', label: 'Lebka: nadočnicové oblouky (vystouplost)', unit: 'mm', step: 0.1 },
+      { key: 'chinMm', label: 'Lebka: brada (− ustupující, + vysunutá)', unit: 'mm', step: 0.1 },
+      { key: 'jawMm', label: 'Lebka: dolní čelist (− předkus, + podkus)', unit: 'mm', step: 0.1 },
     ],
   },
   {
@@ -288,21 +302,39 @@ export const library = [
     // Lebka ze skutečného modelu (mm, frankfurtská rovina) s oddělenou čelistí
     // a kraniometrickými body, ze kterých se později budou počítat varianty.
     build: (lib) => (skullReady()
-      ? skullParts({ c: [0, 0, 0], s: lib.lengthCm / 100 / 1000, jaw: (lib.jawDeg * Math.PI) / 180, markers: lib.marks === 'on', markerR: 2.2 })
+      ? skullParts({
+        c: [0, 0, 0], s: lib.lengthCm / 100 / 1000, jaw: (lib.jawDeg * Math.PI) / 180,
+        markers: lib.marks === 'on', markerR: 2.2, variant: libSkullVariant(lib),
+      })
       : []),
     info: (parts, lib) => {
-      const L = skullLandmarks();
-      if (!L) return 'Lebka není načtená.';
+      if (!skullReady()) return 'Lebka není načtená.';
+      const G = skullGeometry(libSkullVariant(lib)), L = G.lm;
       const k = lib.lengthCm / 100, d = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) * k;
       const n = parts.filter((p) => p.helper).length;
-      return `Délka lebky (glabella – opisthocranion) ${mm(d(L.glabella, L.opisthocranion))} mm, ` +
+      const who = lib.skAge < 18 ? `dítě ${mm(lib.skAge)} let` : lib.skSex >= 0.5 ? 'dospělý muž' : 'dospělá žena';
+      // Kontrola: dosažený poměr míry proti výchozí lebce (cíl je v závorce, liší-li se).
+      const res = G.result;
+      const ratios = res ? ' Poměry k výchozí lebce: ' + ['GOL', 'XCB', 'ZYB', 'NPH', 'NLB', 'BPL', 'GOG']
+        .map((m) => {
+          const a = res.achieved[m], t = res.ratio[m];
+          return `${m} ${(a * 100).toFixed(0)} %${Math.abs(a - t) > 0.005 ? ` (cíl ${(t * 100).toFixed(0)} %)` : ''}`;
+        }).join(', ') + '.' : '';
+      return `${who}, ${POPULATIONS[lib.skPop]?.label.toLowerCase() ?? ''}. ` +
+        `Délka lebky (${MEASURES.GOL.label.split(' (')[1].slice(0, -1)}) ${mm(d(L.glabella, L.opisthocranion))} mm, ` +
         `šířka (euryon) ${mm(d(L.euryon_L, L.euryon_R))} mm, šířka obličeje (zygion) ${mm(d(L.zygion_L, L.zygion_R))} mm, ` +
-        `výška basion – bregma ${mm(d(L.basion, L.bregma))} mm, nasion – prosthion ${mm(d(L.nasion, L.prosthion))} mm. ` +
-        `Rozměry odpovídají průměrnému dospělému muži. ` +
+        `výška basion – bregma ${mm(d(L.basion, L.bregma))} mm, nasion – prosthion ${mm(d(L.nasion, L.prosthion))} mm.` +
+        ratios + ' ' +
         (n ? `Kuličky jsou měřicí body (${n}); do exportu ani do spojeného těla nejdou.` : '') +
         ` Lebka ${parts[0].faces.length.toLocaleString('cs-CZ')} a čelist ${parts[1].faces.length.toLocaleString('cs-CZ')} trojúhelníků.`;
     },
     props: [
+      { key: 'skSex', label: 'Pohlavní znaky (0 žena, 1 muž)', unit: '0–1', min: 0, max: 1, step: 0.01, store: 'lib' },
+      { key: 'skAge', label: 'Věk', unit: 'roky', min: 6, max: 30, step: 0.5, store: 'lib' },
+      { key: 'skPop', label: 'Populace', type: 'select', store: 'lib', options: popOptions },
+      { key: 'skBrow', label: 'Nadočnicové oblouky (vystouplost)', unit: 'mm', min: -3, max: 4, step: 0.1, store: 'lib' },
+      { key: 'skChin', label: 'Brada (− ustupující, + vysunutá)', unit: 'mm', min: -5, max: 5, step: 0.1, store: 'lib' },
+      { key: 'skJaw', label: 'Dolní čelist (− předkus, + podkus)', unit: 'mm', min: -6, max: 6, step: 0.1, store: 'lib' },
       { key: 'jawDeg', label: 'Otevření úst', unit: '°', min: 0, max: 35, step: 1, store: 'lib' },
       { key: 'marks', label: 'Měřicí body', type: 'select', store: 'lib', options: [
         { value: 'on', label: 'Zobrazit' }, { value: 'off', label: 'Skrýt' },
@@ -311,6 +343,11 @@ export const library = [
     ],
   },
 ];
+
+/** Varianta lebky z nastavení knihovny. */
+function libSkullVariant(lib) {
+  return { sex: lib.skSex, age: lib.skAge, pop: lib.skPop, indiv: {}, shape: { brow: lib.skBrow, chin: lib.skChin, jaw: lib.skJaw } };
+}
 
 export const librarySections = library.map((m) => ({
   id: `lib-${m.id}`, name: m.name, model: m,
