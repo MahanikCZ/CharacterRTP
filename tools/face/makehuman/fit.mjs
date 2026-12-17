@@ -8,12 +8,12 @@ const buf = fs.readFileSync(repo + 'src/assets/skull.bin');
 setSkullData(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.length), JSON.parse(fs.readFileSync(repo + 'src/assets/skull_landmarks.json')));
 const o = JSON.parse(process.argv[2] || '{}');
 const sex = o.sex ?? 1, age = o.age ?? 30, bmi = o.bmi ?? 23;
-const G = skullGeometry({ sex, age: Math.max(age, 30), pop: 'eu', indiv: {}, shape: {} });
+const G = skullGeometry({ sex, age: Math.max(age, 30), pop: o.pop ?? 'eu', indiv: {}, shape: {} });
 const pegs = placePegs(G, sex, age, bmi), F = featureRules(G, pegs, sex, age, bmi);
 const peg = (id, side = '') => pegs.find((p) => p.id === id && p.side === side);
 
 // --- MakeHuman hlava (mm) ---
-const { V: V0, groups } = mhModel([[`/tmp/mh/${o.mh || 'caucasian-male-young'}.target`, 1]]);
+const { V: V0, groups } = mhModel(o.mhMix ? o.mhMix.map(([t, w]) => [`/tmp/mh/${t}.target`, w]) : [[`/tmp/mh/${o.mh || 'caucasian-male-young'}.target`, 1]]);
 const cen = (g) => { const s = [...new Set(groups[g].flat())]; return [0, 1, 2].map((k) => s.reduce((a, i) => a + V0[i][k], 0) / s.length * 100); };
 const eyeL = cen('helper-l-eye'), eyeR = cen('helper-r-eye');
 const cutY = eyeL[1] / 100 - 1.7;
@@ -34,10 +34,13 @@ const tg = { eyeL: F.eyes[0].E, eyeR: F.eyes[1].E, prn: F.nose.prn, pog: peg('po
 const keys = Object.keys(mh), A = keys.map((k) => mh[k]), B = keys.map((k) => tg[k]);
 const mean = (X) => [0, 1, 2].map((k) => X.reduce((a, p) => a + p[k], 0) / X.length);
 const ma = mean(A), mb = mean(B);
-const s = Math.sqrt(B.reduce((a, p) => a + (p[0] - mb[0]) ** 2 + (p[1] - mb[1]) ** 2 + (p[2] - mb[2]) ** 2, 0) / A.reduce((a, p) => a + (p[0] - ma[0]) ** 2 + (p[1] - ma[1]) ** 2 + (p[2] - ma[2]) ** 2, 0));
-for (const p of P) for (let k = 0; k < 3; k++) p[k] = mb[k] + (p[k] - ma[k]) * s;
-for (const k of keys) mh[k] = mh[k].map((v, j) => mb[j] + (v - ma[j]) * s);
-console.log('scale', s.toFixed(3), 'residuals', keys.map((k) => k + ':' + Math.hypot(...[0, 1, 2].map((j) => mh[k][j] - tg[k][j])).toFixed(1)).join(' '));
+// měřítko zvlášť pro šířku, výšku a hloubku (proporce hlavy se liší)
+const sc3 = [0, 1, 2].map((k) => Math.sqrt(B.reduce((a, p) => a + (p[k] - mb[k]) ** 2, 0) / A.reduce((a, p) => a + (p[k] - ma[k]) ** 2, 0)));
+sc3[2] = (sc3[0] + sc3[1]) / 2; // hloubka z bodů nejde spolehlivě odhadnout
+const s = sc3[2];
+for (const p of P) for (let k = 0; k < 3; k++) p[k] = mb[k] + (p[k] - ma[k]) * sc3[k];
+for (const k of keys) mh[k] = mh[k].map((v, j) => mb[j] + (v - ma[j]) * sc3[j]);
+console.log('scale', sc3.map((v) => v.toFixed(3)).join('/'), 'residuals', keys.map((k) => k + ':' + Math.hypot(...[0, 1, 2].map((j) => mh[k][j] - tg[k][j])).toFixed(1)).join(' '));
 
 // --- paprsek na síť ---
 let FACING = 1;
@@ -68,19 +71,25 @@ function rbfDeform(C, D, lambda = 1) {
   const W = [0, 1, 2].map((k) => solve(M, [...D.map((d) => d[k]), 0, 0, 0, 0]));
   return (p) => { const out = p.slice(); for (let k = 0; k < 3; k++) { const w = W[k]; let v = w[n] + w[n + 1] * p[0] + w[n + 2] * p[1] + w[n + 3] * p[2]; for (let i = 0; i < n; i++) v += w[i] * K((p[0] - C[i][0]) ** 2 + (p[1] - C[i][1]) ** 2 + (p[2] - C[i][2]) ** 2); out[k] += v; } return out; };
 }
-const bottom = []; for (let i = 0; i < nSkin; i++) if (P[i][1] < (cutY * 100 - ma[1]) * s + mb[1] + 6) bottom.push(i);
+const bottom = []; for (let i = 0; i < nSkin; i++) if (P[i][1] < (cutY * 100 - ma[1]) * sc3[1] + mb[1] + 6) bottom.push(i);
 for (let it = 0; it < (o.iters ?? 3); it++) {
   const C = [], D = [];
   for (const p of pegs) {
-    if (['rhinion', 'mastoid', 'nasalside'].includes(p.id)) continue;
+    if (['rhinion', 'mastoid', 'nasalside', 'labsup', 'labinf', 'midphiltrum'].includes(p.id)) continue;
     const t = ray(p.base, p.dir); if (t == null) continue;
+    if (Math.abs(p.t - t) > 18) continue; // nesmyslný zásah (ucho, ústa)
     const h = p.base.map((v, k) => v + p.dir[k] * t);
     C.push(h); D.push(p.tip.map((v, k) => v - h[k]));
     if (it === 0 && o.dbg) console.log(p.id, p.side, 't', t.toFixed(1), 'skin', p.t.toFixed(1), 'move', (p.t - t).toFixed(1));
   }
   // rysy: oči, špička nosu, podnosí, ústa
-  const feat = [[mh.eyeL, tg.eyeL], [mh.eyeR, tg.eyeR]];
-  for (const [a, b] of feat) { C.push(a.slice()); D.push(b.map((v, k) => v - a[k])); }
+  // Oči i s víčky se posouvají vcelku.
+  for (const [a, b] of [[mh.eyeL, tg.eyeL], [mh.eyeR, tg.eyeR]]) {
+    const d = b.map((v, k) => v - a[k]);
+    C.push(a.slice()); D.push(d);
+    let cnt = 0;
+    for (let i = 0; i < nSkin && cnt < 400; i++) { const p = P[i]; const r = Math.hypot(p[0] - a[0], p[1] - a[1], p[2] - a[2]); if (r > 14 && r < 19 && p[2] > a[2] && (i % 5 === 0)) { C.push(p.slice()); D.push(d); cnt++; } }
+  }
   // Nos se posouvá celý (tvar z modelu, poloha špičky z lebky).
   const dn = tg.prn.map((v, k) => (v - mh.prn[k]) * (o.noseK ?? 1));
   const nosePts = [];
@@ -95,12 +104,34 @@ for (let it = 0; it < (o.iters ?? 3); it++) {
   for (const k of keys) mh[k] = f(mh[k]);
   console.log('iter', it, 'constraints', C.length, 'max move', md.toFixed(1));
 }
+// Oční koule: koule proložená pomocnou koulí modelu (víčka k ní sedí), poloměr 0,77×.
+function sphereFit(Fh) {
+  const pts = [...new Set(Fh.flat())].map((i) => P[i]);
+  const A = pts.map(([x, y, z]) => [2 * x, 2 * y, 2 * z, 1]), b = pts.map(([x, y, z]) => x * x + y * y + z * z);
+  const M = [0, 1, 2, 3].map((i) => [0, 1, 2, 3].map((j) => A.reduce((s, r) => s + r[i] * r[j], 0)));
+  const x = solve(M, [0, 1, 2, 3].map((i) => A.reduce((s, r, k) => s + r[i] * b[k], 0)));
+  const c = x.slice(0, 3), R = Math.sqrt(x[3] + c[0] ** 2 + c[1] ** 2 + c[2] ** 2);
+  return { side: c[0] > 0 ? 'L' : 'R', center: c, r: R * 0.77 };
+}
 let skinP = P.slice(0, nSkin), skinQ = faces;
 for (let l = 0; l < (o.subdiv ?? 1); l++) ({ P: skinP, Q: skinQ } = catmullClark(skinP, skinQ));
 const off = skinP.length - nSkin;
 const allP = [...skinP, ...P.slice(nSkin)];
 const hf = Object.values(hfaces).flatMap((F) => F.map((f) => f.map((i) => i + off)));
+if (o.mask) {
+  const { loadMask, faceHeightmap } = await import('./xfer.mjs');
+  const eyesF = ['l', 'r'].map((sd) => sphereFit(hfaces[`helper-${sd}-eye`]));
+  const hm = faceHeightmap(skinP, skinQ, eyesF[0].center[1], eyesF[0].center[2]);
+  const m = loadMask(o.mask);
+  const { transferMask } = await import('./xfer.mjs');
+  const ids = JSON.parse(fs.readFileSync('/tmp/mhw/lmids.json'));
+  const lm = Object.fromEntries(Object.entries(ids).map(([k, i]) => [k, skinP[map.get(i)].slice(0, 2)]));
+  lm.eyeL = eyesF[0].center.slice(0, 2); lm.eyeR = eyesF[1].center.slice(0, 2);
+  const r = transferMask(skinP, skinQ, m, eyesF[0].center[1], eyesF[0].center[2], { ...o, lm });
+  console.log('k', r.M.k.toFixed(3), 'mask', JSON.stringify(r.M.a), 'head', JSON.stringify(r.M.b));
+  console.log('MH lm', JSON.stringify(Object.fromEntries(Object.entries(hm.lm).filter(([k]) => k !== 'groove').map(([k, v]) => [k, v.map((x) => +x.toFixed(1))]))));
+}
 console.log('subdiv verts', skinP.length, 'quads', skinQ.length);
-const out = { positions: allP, faces: [...skinQ, ...(o.helpers ? hf : [])], pegs: o.pegs ? pegs : [], eyes: F.eyes.map((e) => ({ side: e.s > 0 ? 'L' : 'R', center: e.E, r: e.r })), neck: {} };
+const out = { positions: allP, faces: [...skinQ, ...(o.helpers ? hf : [])], pegs: o.pegs ? pegs : [], eyes: ['l', 'r'].map((sd) => sphereFit(hfaces[`helper-${sd}-eye`])), neck: {} };
 const unusedOut = { positions: P, faces: [...tris, ...Object.values(hfaces).flatMap((F) => F.flatMap((f) => f.length === 4 ? [[f[0], f[1], f[2]], [f[0], f[2], f[3]]] : [f]))], pegs: o.pegs ? pegs : [], eyes: [], neck: {} };
 fs.writeFileSync(o.out || '/tmp/viz/face.json', JSON.stringify(out));
