@@ -12,8 +12,16 @@ function exportScene(parts, name) {
   root.name = name;
   const material = new THREE.MeshStandardMaterial({ name: 'Material', color: 0xb8bec9, roughness: 0.6 });
   for (const part of parts) {
-    const obj = new THREE.Mesh(part.toBufferGeometry(), material);
+    const geo = part.toBufferGeometry();
+    // Tvary mimiky (shape keys / blend shapes v Godotu): posuny vrcholů dílu.
+    if (part.morphs?.length) {
+      geo.morphAttributes.position = part.morphs.map((m) => { const a = new THREE.Float32BufferAttribute(m.delta, 3); a.name = m.name; return a; });
+      geo.morphTargetsRelative = true;
+    }
+    const mat = part.color ? new THREE.MeshStandardMaterial({ name: `Material_${part.name}`, color: new THREE.Color(...part.color), roughness: 0.6 }) : material;
+    const obj = new THREE.Mesh(geo, mat);
     obj.name = part.name;
+    if (part.morphs?.length) obj.updateMorphTargets();
     root.add(obj);
   }
   scene.add(root);

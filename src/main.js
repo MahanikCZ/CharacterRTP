@@ -16,6 +16,9 @@ import skullBinUrl from './assets/skull.bin?inline';
 import skullLandmarks from './assets/skull_landmarks.json';
 import FaceWorker from './face/face.worker.js?worker&inline';
 import { setFaceRequester, storeFace, faceFailed } from './face/parts.js';
+import GnmWorker from './face/gnm.worker.js?worker&inline';
+import gnmBinUrl from './assets/gnm_head.bin?url';
+import { setGnmRequester, setGnmTopology, storeGnm, gnmFailed } from './face/gnmparts.js';
 
 // Lebka: binární data jsou vložená přímo v kódu (base64), takže fungují
 // v aplikaci i v náhledu bez stahování souborů.
@@ -32,7 +35,8 @@ const state = {
   // Knihovna procedurálních modelů (ikona knížky).
   lib: { open: false, item: 'tibia', lengthCm: 42.3, thick: 1, side: 'L', rings: 'on', level: 12, profile: 'male', jawDeg: 0, marks: 'on',
     skSex: 1, skAge: 25, skPop: 'eu', skBrow: 0, skChin: 0, skJaw: 0,
-    fcSex: 1, fcAge: 30, fcBmi: 23, fcPop: 'eu', fcView: 'skin' },
+    fcSex: 1, fcAge: 30, fcBmi: 23, fcPop: 'eu', fcView: 'skin',
+    gnSex: 1, gnAge: 30, gnBmi: 23, gnPop: 'eu', gnEth: 'auto', gnNose: 0, gnBags: 0, gnLids: 0, gnLips: 0, gnExpr: 'none', gnExprAmt: 100, gnView: 'skin' },
   exp: { view: 'parts', wire: 'on', cellMm: 5, blendCm: 1, content: 'mesh', format: 'glb' },
 };
 function loadPreset(id) {
@@ -70,8 +74,18 @@ scene.add(grid);
 
 // polygonOffset: hrany kvádrů se nekreslí přerušovaně přes plochy.
 const material = new THREE.MeshStandardMaterial({
-  color: 0xc9ced8, roughness: 0.55, metalness: 0, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1,
+  color: 0xffffff, vertexColors: true, roughness: 0.55, metalness: 0, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1,
 });
+const DEFAULT_COLOR = new THREE.Color(0xc9ced8);
+/** Geometrie dílu s barvou ve vrcholech (díly bez barvy jsou šedé). */
+function coloredGeometry(p) {
+  const g = p.toBufferGeometry();
+  const n = g.attributes.position.count, c = new Float32Array(n * 3);
+  const [r, gg, b] = p.color ?? [DEFAULT_COLOR.r, DEFAULT_COLOR.g, DEFAULT_COLOR.b];
+  for (let i = 0; i < n; i++) { c[3 * i] = r; c[3 * i + 1] = gg; c[3 * i + 2] = b; }
+  g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3));
+  return g;
+}
 const view = new THREE.Mesh(new THREE.BufferGeometry(), material);
 const edgeMaterial = new THREE.LineBasicMaterial({ color: 0x1a1c20 });
 // Hrany sítě: jemné, aby z dálky nezačernily celé tělo.
@@ -125,7 +139,7 @@ function display() {
   const parts = showMesh ? [remeshed.mesh] : currentParts.map((p) => (p.viewMesh === undefined ? p : p.viewMesh)).filter(Boolean);
   view.geometry.dispose();
   edges.geometry.dispose();
-  view.geometry = mergeGeometries(parts.map((p) => p.toBufferGeometry()));
+  view.geometry = mergeGeometries(parts.map(coloredGeometry));
   // Hrany: u kostry jen u kvádrů, u sítě všechny (aby byly vidět čtyřúhelníky).
   const own = state.lib.open && libModel().ownMesh; // hlava s obličejem: vlastní síť čtyřúhelníků
   const lined = showMesh || own ? (state.exp.wire === 'on' ? parts.filter((p) => !p.helper) : []) : parts.filter((p) => !p.smooth);
@@ -513,6 +527,37 @@ for (const sp of document.querySelectorAll('.splitter')) {
   setFaceRequester((key, G, opts) => {
     if (!busy) { run({ key, G, opts }); return; }
     if (queued) faceFailed(queued.key); // zastaralý požadavek
+    queued = { key, G, opts };
+  });
+}
+
+// ---------- Hlava GNM na pozadí ----------
+// Data modelu (asi 30 MB) načte Worker sám; napasování na lebku trvá asi sekundu.
+{
+  let gw = null, busy = false, queued = null;
+  const ensure = () => {
+    if (gw) return gw;
+    gw = new GnmWorker();
+    gw.postMessage({ type: 'init', url: new URL(gnmBinUrl, location.href).href });
+    return gw;
+  };
+  const run = ({ key, G, opts }) => {
+    ensure();
+    busy = true;
+    gw.onmessage = (e) => {
+      const d = e.data;
+      if (d.type === 'topology') { setGnmTopology(d.topology, d.presets); return; }
+      busy = false;
+      if (d.type === 'error') { gnmFailed(d.key); say(`Hlava GNM se nepovedla: ${d.error}`); } else storeGnm(d.key, d.head);
+      if (queued) { const q = queued; queued = null; run(q); }
+      if (d.type !== 'error' && state.lib.open && libModel().id === 'gnm') { rebuild(); say(queued || busy ? 'Napasovávám hlavu na lebku…' : 'Hlava je hotová'); }
+    };
+    say('Napasovávám hlavu na lebku…');
+    gw.postMessage({ type: 'fit', key, G, opts });
+  };
+  setGnmRequester((key, G, opts) => {
+    if (!busy) { run({ key, G, opts }); return; }
+    if (queued) gnmFailed(queued.key);
     queued = { key, G, opts };
   });
 }

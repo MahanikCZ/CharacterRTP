@@ -264,3 +264,7 @@ lopatka výška 163 (150–175), hrudník 284 × 213 mm, pánev 273 mm, lebka 21
 Opraveno: střed hlezenního kloubu 0,048 H (84 mm; dřív 68 mm, chodidlo bylo nízké), poměr bérce ke stehnu 0,90
 (dřív 1,00, bérec byl dlouhý), hrudní kost o 3 cm blíž páteři (hrudník byl hluboký), hrudník o 8 % širší,
 ramenní klouby o 2,5 cm vpředu (klíční kost mířila moc dozadu), lopatky o 8 % menší.
+
+## Třetí strany
+
+- Hlava GNM: model GNM Head od Googlu (https://github.com/google/GNM), licence Apache 2.0, viz `src/assets/GNM-LICENSE.txt`. Data `src/assets/gnm_head.bin` vyrábí `tools/face/gnm/build_asset.py`.
