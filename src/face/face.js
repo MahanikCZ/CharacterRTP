@@ -307,7 +307,16 @@ function makeSkin(G, pegs, F, mask = null) {
       eyes: F.eyes.map((e) => ({ c: [e.E[0], e.E[1]], r: [e.r + 3 * sz, e.r * 0.75] })),
     };
     const M = maskField(mask, T, (x, y) => traceIn(base, [x, y, 0], [0, 0, 1], 260)[2], region);
+    // Nosní dírky: výšková mapa zepředu spodek nosu nevidí, vyhloubíme je.
+    const ml = M.lm, nw = (Math.abs(ml.alL[0]) + Math.abs(ml.alR[0])) / 2;
+    const yU = ml.sn[1] + 2.5 * sz, zS = M.Z(0, ml.sn[1] - 1), zP = M.Z(0, ml.prn[1]);
+    const nostrils = [1, -1].map((s) => ({ c: [s * nw * 0.45, yU - 1.5 * sz, lerp(zS, zP, 0.45)], r: [nw * 0.24, 3.2 * sz, Math.max(3, (zP - zS) * 0.3)] }));
     const skin = (x, y, z) => {
+      let d = skinM(x, y, z);
+      if (Math.abs(y - yU) < 10 && Number.isFinite(zS)) for (const nn of nostrils) d = Math.max(d, -ellDist(x, y, z, nn.c, nn.r));
+      return d;
+    };
+    const skinM = (x, y, z) => {
       const d = base(x, y, z);
       if (z < 40) return d; // maska platí jen vpředu na obličeji
       let w = M.W(x, y);
@@ -595,18 +604,26 @@ export function buildFace(G, { sex = 1, age = 30, bmi = 23, mask = null, detail 
   {
     const P = TP.mouth, mw = F.mouth.halfW, y0 = F.mouth.y;
     const front = (x, y) => traceIn(f.base, [x, y, 0], [0, 0, 1], 260); // povrch bez rtů
-    // Štěrbina z masky: vyhlazená souměrnou křivkou y = a + b·x² + c·x⁴ (body z masky jsou zubaté).
+    // Štěrbina z masky: souměrná (průměr levé a pravé strany) a vyhlazená,
+    // ale s obloučkem uprostřed (horní ret tvoří luk).
     let gr = null;
     if (f.groove && f.groove.length > 5) {
-      const A = [[0, 0, 0], [0, 0, 0], [0, 0, 0]], B = [0, 0, 0];
+      const n = 41, ys = new Float64Array(n), cnt = new Float64Array(n);
       for (const [x, y] of f.groove) {
-        const q = (x / mw) ** 2, r = [1, q, q * q];
-        for (let i = 0; i < 3; i++) { B[i] += r[i] * y; for (let j = 0; j < 3; j++) A[i][j] += r[i] * r[j]; }
+        const t = Math.min(1, Math.abs(x) / mw), i = Math.round(t * (n - 1));
+        ys[i] += y; cnt[i]++;
       }
-      const c = solve3(A, B);
-      if (c.every(Number.isFinite)) gr = c;
+      // Prázdná místa dopočítat z okolí, pak vyhladit.
+      let last = -1;
+      for (let i = 0; i < n; i++) if (cnt[i]) { ys[i] /= cnt[i]; if (last < 0) for (let k = 0; k < i; k++) ys[k] = ys[i]; else for (let k = last + 1; k < i; k++) ys[k] = lerp(ys[last], ys[i], (k - last) / (i - last)); last = i; }
+      for (let k = last + 1; k < n; k++) ys[k] = ys[last];
+      for (let pass = 0; pass < 10; pass++) for (let i = 1; i < n - 1; i++) ys[i] = 0.25 * ys[i - 1] + 0.5 * ys[i] + 0.25 * ys[i + 1];
+      gr = ys;
     }
-    const grooveY = (x) => { const q = (x / mw) ** 2; return gr[0] + gr[1] * q + gr[2] * q * q; };
+    const grooveY = (x) => {
+      const t = Math.min(1, Math.abs(x) / mw) * (gr.length - 1), i = Math.min(gr.length - 2, Math.floor(t));
+      return lerp(gr[i], gr[i + 1], t - i);
+    };
     const lipLine = (dy) => (t) => {
       const x = lerp(-mw, mw, t), q = Math.abs(x) / mw;
       if (gr) {
@@ -617,7 +634,7 @@ export function buildFace(G, { sex = 1, age = 30, bmi = 23, mask = null, detail 
       const s = front(x, y);
       return [x, y, s[2] - lerp(1.0, 2.5, q * q)];
     };
-    const line = innerLoop(P, lipLine(0.25), lipLine(-0.25)).map((p) => addV(p, true));
+    const line = innerLoop(P, lipLine(gr ? 0.1 : 0.25), lipLine(gr ? -0.1 : -0.25)).map((p) => addV(p, true));
     const rings = fillRings(loopOf(P), line, P.rings, true);
     // Ústní vak: horní řetěz nahoru a dozadu, dolní dolů a dozadu.
     const w = P.c1 - P.c0, h = P.r1 - P.r0, nu = w + h + 1;
@@ -643,7 +660,7 @@ export function buildFace(G, { sex = 1, age = 30, bmi = 23, mask = null, detail 
   const nb = V.map(() => new Set());
   for (const fc of Fc) for (let i = 0; i < fc.length; i++) { const a = fc[i], b = fc[(i + 1) % fc.length]; nb[a].add(b); nb[b].add(a); }
   const bottom = new Set(gi[R - 1]);
-  for (let it = 0; it < 6; it++) {
+  for (let it = 0; it < 10; it++) {
     const next = V.map((p) => p.slice());
     for (let i = 0; i < V.length; i++) {
       if (pinned[i] || unused.has(i) || !nb[i].size) continue;

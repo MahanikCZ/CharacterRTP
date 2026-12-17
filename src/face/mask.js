@@ -73,6 +73,22 @@ export function maskField(m, T, frontZ, region, { detailAmp = 1, warp = 'similar
   // na polohy z lebky (věrnější kosti, ale tvar se deformuje).
   // Střed: mezi koutky a mezi křídly nosu (špička bývá kvůli natočení masky stranou).
   const xm = (m.lm.chL[0] + m.lm.chR[0] + m.lm.alL[0] + m.lm.alR[0]) / 4;
+  // Natočení masky: špička nosu (vystupuje nejvíc) je stranou od středu.
+  // Narovnáme to zkosením x úměrně výšce: x' = x − s·(h − h0).
+  {
+    const h0 = (sampleMask(m, ...m.lm.alL) + sampleMask(m, ...m.lm.alR)) / 2, hP = sampleMask(m, ...m.lm.prn);
+    const sh = (m.lm.prn[0] - xm) / (hP - h0);
+    if (Number.isFinite(sh) && Math.abs(sh) < 0.5) {
+      const H2 = new Float32Array(m.H.length), n = m.n;
+      for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+        const u = m.x0 + i * m.step, v = m.y0 + j * m.step;
+        let h = sampleMask(m, u, v);
+        for (let it = 0; it < 4 && Number.isFinite(h); it++) h = sampleMask(m, u + sh * (h - h0), v);
+        H2[j * n + i] = h;
+      }
+      m = { ...m, H: H2 };
+    }
+  }
   let toMask, toFace;
   if (warp === 'tps') {
     const keys = ['n', 'prn', 'sn', 'st', 'chL', 'chR', 'alL', 'alR'];
@@ -128,6 +144,17 @@ export function maskField(m, T, frontZ, region, { detailAmp = 1, warp = 'similar
     return A;
   };
   blur121(Zm, 1);
+  const smooth = (t) => { const q = Math.min(1, Math.max(0, t)); return q * q * (3 - 2 * q); };
+  // Strmé stěny (spodek nosu, dírky, štěrbina úst) jsou v rastru zubaté
+  // a síť se na nich mačká: tam vyhladit víc.
+  {
+    const soft = blur121(Zm.slice(), 8);
+    for (let j = 1; j < ny - 1; j++) for (let i = 1; i < nx - 1; i++) {
+      const k = j * nx + i;
+      const g = Math.hypot(soft[k + 1] - soft[k - 1], soft[k + nx] - soft[k - nx]) / (2 * st);
+      if (Number.isFinite(g) && Number.isFinite(soft[k])) Zm[k] += (soft[k] - Zm[k]) * smooth((g - 1) / 2);
+    }
+  }
   // Jemné detaily: maska minus její silně rozmazaná verze (σ ≈ 6 mm).
   const low = blur121(Zm.slice(), 288);
   const hp = new Float32Array(nx * ny);
@@ -143,7 +170,6 @@ export function maskField(m, T, frontZ, region, { detailAmp = 1, warp = 'similar
     const k = j * nx + i;
     if (inside[k]) off[k] = 0.25 * (off[k - 1] + off[k + 1] + off[k - nx] + off[k + nx]);
   }
-  const smooth = (t) => { const q = Math.min(1, Math.max(0, t)); return q * q * (3 - 2 * q); };
   const Zfinal = new Float32Array(nx * ny);
   for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
     const k = j * nx + i, x = x0 + i * st, y = y0 + j * st;
@@ -168,6 +194,7 @@ export function maskField(m, T, frontZ, region, { detailAmp = 1, warp = 'similar
     Z: (x, y) => 0.5 * (grid(Zfinal, x, y) + grid(Zfinal, -x, y)), // souměrně: maska je mírně křivá
     W: (x, y) => Math.max(smooth((1 - rr(x, y)) / 0.3), smooth((1 - rf(x, y)) / 0.25) * eyeOut(x, y)) * Math.min(grid(valid, x, y), grid(valid, -x, y)) || 0,
     groove: m.lm.groove.map(([u, v]) => toFace(u, v)),
+    lm: { sn: P('sn'), prn: P('prn'), alL: P('alL'), alR: P('alR') },
   };
 }
 
