@@ -67,54 +67,89 @@ function sampleMask(m, x, y) {
  * @param region  { nose: {c, r}, mouth: {c, r} } elipsy oblasti (x, y)
  * @returns { Z(x,y), W(x,y), groove: [[x,y]] štěrbina úst v cílových souřadnicích }
  */
-export function maskField(m, T, frontZ, region) {
-  const keys = ['n', 'prn', 'sn', 'st', 'chL', 'chR', 'alL', 'alR'];
-  const S = keys.map((k) => m.lm[k]), D = keys.map((k) => T[k]);
-  // Podobnost (měřítko + posun) jako základ a kotvy na okraji, aby spline
-  // mimo body neutíkala.
-  const cS = mean(S), cD = mean(D);
-  const sc = Math.sqrt(D.reduce((s, p) => s + (p[0] - cD[0]) ** 2 + (p[1] - cD[1]) ** 2, 0) / S.reduce((s, p) => s + (p[0] - cS[0]) ** 2 + (p[1] - cS[1]) ** 2, 0));
-  const anchorsD = [], anchorsS = [];
-  for (let a = 0; a < 12; a++) {
-    const t = (a / 12) * 2 * Math.PI, p = [cD[0] + 85 * Math.cos(t), cD[1] + 95 * Math.sin(t)];
-    anchorsD.push(p); anchorsS.push([cS[0] + (p[0] - cD[0]) / sc, cS[1] + (p[1] - cD[1]) / sc]);
+export function maskField(m, T, frontZ, region, { detailAmp = 1, warp = 'similar' } = {}) {
+  // Mapování masky na obličej. 'similar': jen měřítko a posun, maska si drží
+  // své proporce (vypadá nejpřirozeněji). 'tps': body masky se natáhnou přesně
+  // na polohy z lebky (věrnější kosti, ale tvar se deformuje).
+  // Střed: mezi koutky a mezi křídly nosu (špička bývá kvůli natočení masky stranou).
+  const xm = (m.lm.chL[0] + m.lm.chR[0] + m.lm.alL[0] + m.lm.alR[0]) / 4;
+  let toMask, toFace;
+  if (warp === 'tps') {
+    const keys = ['n', 'prn', 'sn', 'st', 'chL', 'chR', 'alL', 'alR'];
+    const S = keys.map((k) => m.lm[k]), D = keys.map((k) => T[k]);
+    const cS = mean(S), cD = mean(D);
+    const sc0 = Math.sqrt(D.reduce((s, p) => s + (p[0] - cD[0]) ** 2 + (p[1] - cD[1]) ** 2, 0) / S.reduce((s, p) => s + (p[0] - cS[0]) ** 2 + (p[1] - cS[1]) ** 2, 0));
+    const anchorsD = [], anchorsS = [];
+    for (let a = 0; a < 12; a++) {
+      const t = (a / 12) * 2 * Math.PI, p = [cD[0] + 85 * Math.cos(t), cD[1] + 95 * Math.sin(t)];
+      anchorsD.push(p); anchorsS.push([cS[0] + (p[0] - cD[0]) / sc0, cS[1] + (p[1] - cD[1]) / sc0]);
+    }
+    toMask = fitTps2([...D, ...anchorsD], [...S, ...anchorsS]);
+    toFace = fitTps2([...S, ...anchorsS], [...D, ...anchorsD]);
+  } else {
+    // Svisle podle kořene nosu, špičky, podnosí a úst (nejmenší čtverce).
+    const keys = ['n', 'prn', 'sn', 'st'];
+    const sy = keys.map((k) => m.lm[k][1]), dy = keys.map((k) => T[k][1]);
+    const ms = sy.reduce((a, b) => a + b) / 4, md = dy.reduce((a, b) => a + b) / 4;
+    const k = sy.reduce((a, v, i) => a + (v - ms) * (dy[i] - md), 0) / sy.reduce((a, v) => a + (v - ms) ** 2, 0);
+    toMask = (x, y) => [xm + x / k, ms + (y - md) / k];
+    toFace = (u, v) => [(u - xm) * k, md + (v - ms) * k];
   }
-  const toMask = fitTps2([...D, ...anchorsD], [...S, ...anchorsS]);
-  const toFace = fitTps2([...S, ...anchorsS], [...D, ...anchorsD]);
-
-  // Mřížka 1 mm přes obě elipsy.
+  const P = (k) => toFace(...m.lm[k]);
+  const sc = (P('n')[1] - P('st')[1]) / (m.lm.n[1] - m.lm.st[1]); // měřítko výšek
+  // Mřížka 1 mm přes celý obličej. Jádro (nos a ústa) bere tvar z masky
+  // celý, zbytek obličeje (obočí, okolí očí, rýhy u nosu, brada) jen jemné
+  // detaily z masky nad forenzním povrchem, takže tváře a spánky zůstávají
+  // podle lebky.
   const ell = (e, x, y) => Math.hypot((x - e.c[0]) / e.r[0], (y - e.c[1]) / e.r[1]);
   const rr = (x, y) => Math.min(ell(region.nose, x, y), ell(region.mouth, x, y));
-  const st = 1, x0 = -Math.max(region.nose.r[0], region.mouth.r[0]) - 2;
-  const y0 = Math.min(region.nose.c[1] - region.nose.r[1], region.mouth.c[1] - region.mouth.r[1]) - 2;
-  const y1 = Math.max(region.nose.c[1] + region.nose.r[1], region.mouth.c[1] + region.mouth.r[1]) + 2;
+  const rf = (x, y) => ell(region.face, x, y);
+  const st = 0.5, x0 = -region.face.r[0] - 2;
+  const y0 = region.face.c[1] - region.face.r[1] - 2, y1 = region.face.c[1] + region.face.r[1] + 2;
   const nx = Math.ceil(-2 * x0 / st) + 1, ny = Math.ceil((y1 - y0) / st) + 1;
   const Zm = new Float32Array(nx * ny), Zf = new Float32Array(nx * ny), inside = new Uint8Array(nx * ny);
   for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
     const x = x0 + i * st, y = y0 + j * st, k = j * nx + i;
     const [u, v] = toMask(x, y);
     Zm[k] = sampleMask(m, u, v) * sc;
-    Zf[k] = rr(x, y) <= 1.25 ? frontZ(x, y) : NaN;
+    Zf[k] = rf(x, y) <= 1.05 || rr(x, y) <= 1.25 ? frontZ(x, y) : NaN;
     inside[k] = rr(x, y) < 1 && Number.isFinite(Zm[k]) ? 1 : 0;
   }
-  // Vyhlazení masky (vousy, strniště a pórovitost by udělaly zubaté rty).
-  for (let pass = 0; pass < 4; pass++) for (const dx of [1, 0]) {
-    const src = Zm.slice();
-    for (let j = 1; j < ny - 1; j++) for (let i = 1; i < nx - 1; i++) {
-      const k = j * nx + i;
-      const lo = dx ? src[k - 1] : src[k - nx], hi = dx ? src[k + 1] : src[k + nx];
-      if (Number.isFinite(lo) && Number.isFinite(hi) && Number.isFinite(src[k])) Zm[k] = 0.25 * lo + 0.5 * src[k] + 0.25 * hi;
+  // Lehké vyhlazení masky (strniště a póry by dělaly zubaté rty).
+  const blur121 = (A, passes) => {
+    for (let pass = 0; pass < passes; pass++) for (const dx of [1, 0]) {
+      const src = A.slice();
+      for (let j = 1; j < ny - 1; j++) for (let i = 1; i < nx - 1; i++) {
+        const k = j * nx + i;
+        const lo = dx ? src[k - 1] : src[k - nx], hi = dx ? src[k + 1] : src[k + nx];
+        if (Number.isFinite(lo) && Number.isFinite(hi) && Number.isFinite(src[k])) A[k] = 0.25 * lo + 0.5 * src[k] + 0.25 * hi;
+      }
     }
-  }
-  // Posun: rozdíl na okraji oblasti, dovnitř harmonicky (Laplace).
+    return A;
+  };
+  blur121(Zm, 1);
+  // Jemné detaily: maska minus její silně rozmazaná verze (σ ≈ 6 mm).
+  const low = blur121(Zm.slice(), 288);
+  const hp = new Float32Array(nx * ny);
+  for (let k = 0; k < hp.length; k++) hp[k] = Number.isFinite(Zm[k]) && Number.isFinite(low[k]) ? Zm[k] - low[k] : 0;
+
+  // Posun jádra: rozdíl na okraji oblasti, dovnitř harmonicky (Laplace).
   const off = new Float32Array(nx * ny);
   let sum = 0, cnt = 0;
   for (let k = 0; k < off.length; k++) if (!inside[k] && Number.isFinite(Zf[k]) && Number.isFinite(Zm[k])) { off[k] = Zf[k] - Zm[k]; sum += off[k]; cnt++; }
   const avg = cnt ? sum / cnt : 0;
   for (let k = 0; k < off.length; k++) if (inside[k] || !Number.isFinite(off[k]) || !(Number.isFinite(Zf[k]) && Number.isFinite(Zm[k]))) off[k] = avg;
-  for (let it = 0; it < 600; it++) for (let j = 1; j < ny - 1; j++) for (let i = 1; i < nx - 1; i++) {
+  for (let it = 0; it < 1500; it++) for (let j = 1; j < ny - 1; j++) for (let i = 1; i < nx - 1; i++) {
     const k = j * nx + i;
     if (inside[k]) off[k] = 0.25 * (off[k - 1] + off[k + 1] + off[k - nx] + off[k + nx]);
+  }
+  const smooth = (t) => { const q = Math.min(1, Math.max(0, t)); return q * q * (3 - 2 * q); };
+  const Zfinal = new Float32Array(nx * ny);
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+    const k = j * nx + i, x = x0 + i * st, y = y0 + j * st;
+    const core = Zm[k] + off[k], det = Zf[k] + detailAmp * hp[k];
+    const wc = Number.isFinite(core) ? smooth((1 - rr(x, y)) / 0.3) : 0;
+    Zfinal[k] = Number.isFinite(det) ? (wc > 0 ? det + (core - det) * wc : det) : core;
   }
   const grid = (A, x, y) => {
     const fx = (x - x0) / st, fy = (y - y0) / st, i = Math.floor(fx), j = Math.floor(fy);
@@ -122,12 +157,16 @@ export function maskField(m, T, frontZ, region) {
     const u = fx - i, v = fy - j;
     return (A[j * nx + i] * (1 - u) + A[j * nx + i + 1] * u) * (1 - v) + (A[(j + 1) * nx + i] * (1 - u) + A[(j + 1) * nx + i + 1] * u) * v;
   };
-  const Zfinal = new Float32Array(nx * ny);
-  for (let k = 0; k < Zfinal.length; k++) Zfinal[k] = Zm[k] + off[k];
-  const smooth = (t) => { const q = Math.min(1, Math.max(0, t)); return q * q * (3 - 2 * q); };
+  // Okraj masky: kde maska končí (malé masky dětí), přenos plynule vypnout.
+  const valid = new Float32Array(nx * ny);
+  for (let k = 0; k < valid.length; k++) valid[k] = Number.isFinite(Zm[k]) && Number.isFinite(Zfinal[k]) ? 1 : 0;
+  blur121(valid, 40);
+  for (let k = 0; k < valid.length; k++) valid[k] = smooth((valid[k] - 0.5) / 0.45);
+  // Oči: víčka a oční koule zůstávají z modelu, maska je tu vypnutá.
+  const eyeOut = (x, y) => Math.min(...(region.eyes ?? []).map((e) => smooth((ell(e, x, y) - 1) / 0.35)), 1);
   return {
     Z: (x, y) => 0.5 * (grid(Zfinal, x, y) + grid(Zfinal, -x, y)), // souměrně: maska je mírně křivá
-    W: (x, y) => smooth((1 - rr(x, y)) / 0.3),
+    W: (x, y) => Math.max(smooth((1 - rr(x, y)) / 0.3), smooth((1 - rf(x, y)) / 0.25) * eyeOut(x, y)) * Math.min(grid(valid, x, y), grid(valid, -x, y)) || 0,
     groove: m.lm.groove.map(([u, v]) => toFace(u, v)),
   };
 }

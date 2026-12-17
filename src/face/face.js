@@ -30,6 +30,17 @@ export const TEMPLATE = {
   capElev: 40, // úhel (°) okraje čepičky nad středem hlavy
 };
 
+/** Šablona s k-krát hustší sítí (stejné kotvy a oblasti, jen víc řádků a sloupců). */
+export function templateScaled(k) {
+  const T = TEMPLATE;
+  if (k === 1) return T;
+  return {
+    ...T, N: T.N * k, R: T.R * k, rowEye: T.rowEye * k, rowMouth: T.rowMouth * k, colEye: T.colEye * k, colEar: T.colEar * k,
+    eye: { c0: T.eye.c0 * k, c1: T.eye.c1 * k, r0: T.eye.r0 * k, r1: T.eye.r1 * k, rings: T.eye.rings * k },
+    mouth: { ...T.mouth, c0: T.mouth.c0 * k, c1: T.mouth.c1 * k, r0: T.mouth.r0 * k, r1: T.mouth.r1 * k, rings: T.mouth.rings * k },
+  };
+}
+
 const D2R = Math.PI / 180;
 const len = (x, y, z) => Math.sqrt(x * x + y * y + z * z);
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -286,10 +297,14 @@ function makeSkin(G, pegs, F, mask = null) {
     const T = {
       n: [0, L.nasion[1]], prn: [0, n.prn[1]], sn: [0, n.sn[1]], st: [0, Mo.y],
       chL: [Mw, Mo.y], chR: [-Mw, Mo.y], alL: [n.alarHalf, n.sn[1] + 4 * sz], alR: [-n.alarHalf, n.sn[1] + 4 * sz],
+      eyeL: F.eyes[0].E.slice(0, 2), eyeR: F.eyes[1].E.slice(0, 2),
     };
+    const ex = Math.abs(F.eyes[0].E[0]), eyY = F.eyes[0].E[1], chin = L.menton;
     const region = {
       nose: { c: [0, (L.nasion[1] + n.sn[1]) / 2], r: [n.alarHalf + 13 * sz, (L.nasion[1] - n.sn[1]) / 2 + 9 * sz] },
       mouth: { c: [0, Mo.y - 3 * sz], r: [Mw + 15 * sz, 23 * sz] },
+      face: { c: [0, (eyY + 24 * sz + chin[1]) / 2], r: [ex + 26 * sz, (eyY + 24 * sz - chin[1]) / 2] },
+      eyes: F.eyes.map((e) => ({ c: [e.E[0], e.E[1]], r: [e.r + 3 * sz, e.r * 0.75] })),
     };
     const M = maskField(mask, T, (x, y) => traceIn(base, [x, y, 0], [0, 0, 1], 260)[2], region);
     const skin = (x, y, z) => {
@@ -305,6 +320,7 @@ function makeSkin(G, pegs, F, mask = null) {
     };
     skin.base = base;
     skin.groove = M.groove;
+    Mo.halfW = (Math.abs(M.groove[0][0]) + Math.abs(M.groove.at(-1)[0])) / 2; // koutky podle masky
     return skin;
   }
   const skin = (x, y, z) => {
@@ -390,8 +406,8 @@ function traceIn(f, o, d, far = 230) {
  * @param o  { sex 0–1, age roky, bmi }
  * @returns { positions (mm), faces, pegs, eyes, neck, base, groups }
  */
-export function buildFace(G, { sex = 1, age = 30, bmi = 23, mask = null } = {}) {
-  const TP = TEMPLATE, N = TP.N, R = TP.R, H = N / 2;
+export function buildFace(G, { sex = 1, age = 30, bmi = 23, mask = null, detail = 1 } = {}) {
+  const TP = templateScaled(detail), N = TP.N, R = TP.R, H = N / 2;
   const pegs = placePegs(G, sex, age, bmi);
   const F = featureRules(G, pegs, sex, age, bmi);
   const f = makeSkin(G, pegs, F, mask);

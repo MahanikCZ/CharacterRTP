@@ -134,15 +134,21 @@ function landmarks(Hs, st) {
     return pts;
   };
   const gL = groove(1), gR = groove(-1);
-  // Oči: nejvyšší místo „horní propusti“ v pásu mezi kořenem a špičkou nosu.
-  const big = blur(Hs, mm(6));
+  // Oči: zavřená víčka tvoří ostrou vodorovnou rýhu. V každém sloupci pásu
+  // pod kořenem nosu najdeme nejostřejší rýhu, střed oka je těžiště silných.
+  const D2e = (x, y) => at(x, y + mm(1.5)) + at(x, y - mm(1.5)) - 2 * at(x, y);
   const eye = (s) => {
-    let best = null;
-    for (let y = Math.round(n - mm(22)); y < n + mm(4); y++) for (let d = mm(14); d < mm(46); d++) {
-      const x = Math.round(xm + s * d), v = at(x, y) - big[y * N + x];
-      if (!Number.isNaN(v) && (!best || v > best[2])) best = [x, y, v];
+    const col = [];
+    for (let d = mm(12); d < mm(50); d++) {
+      const x = Math.round(xm + s * d);
+      let best = null;
+      for (let y = Math.round(n - mm(24)); y < n + mm(2); y++) { const v = D2e(x, y); if (!Number.isNaN(v) && (!best || v > best[1])) best = [y, v]; }
+      if (best) col.push([x, best[0], best[1]]);
     }
-    return best.slice(0, 2);
+    const mx = Math.max(...col.map((c) => c[2]));
+    let sx = 0, sy = 0, sw = 0;
+    for (const [x, y, v] of col) if (v > 0.4 * mx) { sx += x * v; sy += y * v; sw += v; }
+    return [sx / sw, sy / sw];
   };
   return {
     prn: prn.slice(0, 2), n: [xm, n], sn: [xm, sn], ls: [xm, ls], st: [xm, stm], li: [xm, li],
