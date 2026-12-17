@@ -25,10 +25,11 @@ import skullLandmarks from './assets/skull_landmarks.json';
 
 // ---------- Stav aplikace ----------
 const state = {
-  selected: 'global', preset: 'male', pose: 'T', tibia: 'organic', values: {},
+  selected: 'global', preset: 'male', pose: 'T', tibia: 'organic', skullPop: 'eu', values: {},
   // Nastavení retopologie a exportu (nemění se s presetem).
   // Knihovna procedurálních modelů (ikona knížky).
-  lib: { open: false, item: 'tibia', lengthCm: 42.3, thick: 1, side: 'L', rings: 'on', level: 12, profile: 'male', jawDeg: 0, marks: 'on' },
+  lib: { open: false, item: 'tibia', lengthCm: 42.3, thick: 1, side: 'L', rings: 'on', level: 12, profile: 'male', jawDeg: 0, marks: 'on',
+    skSex: 1, skAge: 25, skPop: 'eu' },
   exp: { view: 'parts', wire: 'on', cellMm: 5, blendCm: 1, content: 'mesh', format: 'glb' },
 };
 function loadPreset(id) {
@@ -106,7 +107,7 @@ function rebuild() {
     // Knihovna: jen jeden procedurální model, stojí svisle nad mřížkou.
     currentParts = libModel().build(state.lib);
   } else {
-    currentParts = buildSkeleton(state.preset, state.pose, state.values, { tibia: state.tibia });
+    currentParts = buildSkeleton(state.preset, state.pose, state.values, { tibia: state.tibia, skullPop: state.skullPop });
   }
   version++;
   if (state.exp.view === 'mesh') requestRemesh();

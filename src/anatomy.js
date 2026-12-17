@@ -12,6 +12,9 @@
  * leží asi v 0.715 H. To odpovídá výšce hrudního bodu (bustpoint) u žen.
  */
 
+// Lebka: individuální násobky měr (1 = podle pohlaví, věku a populace).
+const SKULL_DEFAULTS = { faceWidth: 1, faceHeight: 1, noseWidth: 1, jawWidth: 1 };
+
 export const PRESETS = {
   male: {
     label: 'Muž',
@@ -21,7 +24,7 @@ export const PRESETS = {
       pelvisWidth: 0.148, pelvisHeight: 0.110, pelvisDepth: 0.100, hipJointSpan: 0.095,
       upperArm: 0.180, forearm: 0.146, hand: 0.108, middleFinger: 0.51,
       hipHeight: 0.520, shinThighRatio: 0.90, foot: 0.152, bigToe: 0.24,
-      jointScale: 1,
+      jointScale: 1, ...SKULL_DEFAULTS, skullSex: 1, skullAge: 25,
     },
     fixed: { shoulderJointSpan: 0.205, ankleHeight: 0.048, spineBottom: 0.575, chinBelowSkullBase: 0.015 },
     ranges: {
@@ -41,7 +44,7 @@ export const PRESETS = {
       upperArm: 0.178, forearm: 0.142, hand: 0.108, middleFinger: 0.51,
       hipHeight: 0.525, shinThighRatio: 0.89, foot: 0.150, bigToe: 0.24,
       breastDiameter: 0.070, notchToNipple: 0.100, nippleSpan: 0.128,
-      jointScale: 1,
+      jointScale: 1, ...SKULL_DEFAULTS, skullSex: 0, skullAge: 25,
     },
     fixed: { shoulderJointSpan: 0.190, ankleHeight: 0.048, spineBottom: 0.580, chinBelowSkullBase: 0.015 },
     ranges: {
@@ -61,7 +64,8 @@ export const PRESETS = {
       pelvisWidth: 0.160, pelvisHeight: 0.105, pelvisDepth: 0.090, hipJointSpan: 0.090,
       upperArm: 0.175, forearm: 0.135, hand: 0.105, middleFinger: 0.51,
       hipHeight: 0.485, shinThighRatio: 0.88, foot: 0.155, bigToe: 0.24,
-      jointScale: 1,
+      // V 6 letech se pohlavní znaky na lebce skoro neprojevují (viz skullvariant.js).
+      jointScale: 1, ...SKULL_DEFAULTS, skullSex: 0.5, skullAge: 6,
     },
     fixed: { shoulderJointSpan: 0.190, ankleHeight: 0.050, spineBottom: 0.545, chinBelowSkullBase: 0.017 },
     // Dítě: výška podle růstových grafů (±2,5 SD), ostatní rozmezí mají stejnou
@@ -71,7 +75,12 @@ export const PRESETS = {
 };
 
 // Rozmezí, která platí pro všechny presety (poměry k R nebo CH, vizuální volby).
-const SHARED_RANGES = { middleFinger: [0.47, 0.55], bigToe: [0.21, 0.27], jointScale: [0.5, 2] };
+const SHARED_RANGES = {
+  middleFinger: [0.47, 0.55], bigToe: [0.21, 0.27], jointScale: [0.5, 2],
+  // Lebka: pohlaví 0 = žena, 1 = muž; věk v letech (data růstu od 6 let).
+  skullSex: [0, 1], skullAge: [6, 30],
+  faceWidth: [0.9, 1.1], faceHeight: [0.9, 1.1], noseWidth: [0.85, 1.15], jawWidth: [0.9, 1.1],
+};
 
 /** Realistické rozmezí parametru pro daný preset. */
 export function rangeFor(presetId, key) {

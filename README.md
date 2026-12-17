@@ -171,6 +171,9 @@ najdeš ji v `src-tauri\target\release\bundle\nsis`.
 | `src/bones/knee.js` | Lýtková kost, čéška a menisky |
 | `src/bones/thorax.js` | Žebra, chrupavky a hrudní kost |
 | `src/bones/shoulder.js` | Hrudní kost, lopatka a pažní kost (tvar) |
+| `src/bones/skull.js` | Lebka a dolní čelist ze skutečného modelu, varianty přes měřicí body |
+| `src/bones/skullvariant.js` | Míry lebky podle pohlaví, věku a populace → cílové polohy měřicích bodů |
+| `src/bones/tps.js` | Thin-plate spline: hladká deformace prostoru podle dvojic bodů |
 | `src/bones/shapes.js` | Společná tělesa pro kosti (destička, kapsle, elipsoid) |
 | `src/partmesh.worker.js` | Dopočítá jemné tvary obratlů na pozadí |
 | `src/sdf.js` | Vzdálenostní pole těles a jejich hladké spojení |
@@ -195,8 +198,23 @@ minimálním řezem, zjednodušení na 40 000 + 10 000 trojúhelníků a 41 kran
 - V knihovně: „Lebka a dolní čelist“ s posuvníkem otevření úst a zobrazením měřicích bodů (do exportu nejdou).
 - Pro spojené tělo se lebka mírně nafoukne (max. 0,45 × velikost čtyřúhelníku), aby tenké kosti nezmizely.
 
-Zatím je to jeden tvar (průměrný dospělý muž), u ženy a dítěte jen zmenšený. Další krok: varianty podle pohlaví,
-věku a populace deformací přes měřicí body (thin-plate spline, cílové míry z databáze Howells).
+### Varianty lebky (pohlaví, věk, populace)
+
+Výchozí model je průměrný dospělý muž (evropský typ). Ostatní varianty vznikají deformací přes měřicí body:
+
+1. `src/bones/skullvariant.js` má pro 15 kraniometrických měr (Howellsovy zkratky GOL, XCB, BBH, WFB, ZYB, NPH, NLH,
+   NLB, OBB, OBH, BNL, BPL a šířka, výška brady a ramene dolní čelisti) cílový poměr k výchozí lebce:
+   žena proti muži, populace proti evropskému typu a růst od 6 let do dospělosti (mozkovna dorůstá dřív než obličej).
+   Navíc tvarové znaky v mm: nadočnicové oblouky, bradavkový výběžek, brada, úhel čelisti, plochost nosu.
+2. Každá míra posouvá svou skupinu bodů podél jedné osy; síly se dopočítají Newtonovou metodou tak, aby všechny míry
+   trefily cíl.
+3. `src/bones/tps.js` (thin-plate spline) pak deformuje lebku i čelist jednou společnou funkcí, takže zuby a klouby
+   čelisti stále do sebe zapadají. Vzdálenostní pole pro spojené tělo se čte přes inverzní spline.
+
+Poměry jsou zaokrouhlené odhady podle průměrů skupin z Howellsovy databáze a literatury o růstu lebky; půjdou upřesnit.
+V editoru: sekce **Hlava** (pohlavní znaky 0–1, věk, populace, šířka a výška obličeje, šířka nosního otvoru a dolní
+čelisti; šířka a délka hlavy mění mozkovnu), v knihovně „Lebka a dolní čelist“ s kontrolou dosažených měr.
+Presety: muž 1 / 25 let, žena 0 / 25 let, dítě 0,5 / 6 let. Zuby jsou zatím dospělé (dětský chrup přijde se zuby).
 
 ## Loket, předloktí, ruka, kotník a chodidlo
 
