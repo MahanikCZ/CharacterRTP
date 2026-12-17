@@ -213,7 +213,7 @@ Výchozí model je průměrný dospělý muž (evropský typ). Ostatní varianty
 
 Poměry jsou zaokrouhlené odhady podle průměrů skupin z Howellsovy databáze a literatury o růstu lebky; půjdou upřesnit.
 V editoru: sekce **Hlava** (pohlavní znaky 0–1, věk, populace, šířka a výška obličeje, šířka nosního otvoru a dolní
-čelisti; šířka a délka hlavy mění mozkovnu), v knihovně „Lebka a dolní čelist“ s kontrolou dosažených měr.
+čelisti, nadočnicové oblouky, vysunutí brady a posun dolní čelisti pro předkus a podkus v mm; šířka a délka hlavy mění mozkovnu), v knihovně „Lebka a dolní čelist“ s kontrolou dosažených měr.
 Presety: muž 1 / 25 let, žena 0 / 25 let, dítě 0,5 / 6 let. Zuby jsou zatím dospělé (dětský chrup přijde se zuby).
 
 ## Loket, předloktí, ruka, kotník a chodidlo

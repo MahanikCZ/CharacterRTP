@@ -38,6 +38,9 @@ export const sections = [
       { key: 'faceHeight', label: 'Lebka: výška obličeje', unit: '×', step: 0.01 },
       { key: 'noseWidth', label: 'Lebka: šířka nosního otvoru', unit: '×', step: 0.01 },
       { key: 'jawWidth', label: 'Lebka: šířka dolní čelisti', unit: '×', step: 0.01 },
+      { key: 'browMm', label: 'Lebka: nadočnicové oblouky (vystouplost)', unit: 'mm', step: 0.1 },
+      { key: 'chinMm', label: 'Lebka: brada (− ustupující, + vysunutá)', unit: 'mm', step: 0.1 },
+      { key: 'jawMm', label: 'Lebka: dolní čelist (− předkus, + podkus)', unit: 'mm', step: 0.1 },
     ],
   },
   {
@@ -329,6 +332,9 @@ export const library = [
       { key: 'skSex', label: 'Pohlavní znaky (0 žena, 1 muž)', unit: '0–1', min: 0, max: 1, step: 0.01, store: 'lib' },
       { key: 'skAge', label: 'Věk', unit: 'roky', min: 6, max: 30, step: 0.5, store: 'lib' },
       { key: 'skPop', label: 'Populace', type: 'select', store: 'lib', options: popOptions },
+      { key: 'skBrow', label: 'Nadočnicové oblouky (vystouplost)', unit: 'mm', min: -3, max: 4, step: 0.1, store: 'lib' },
+      { key: 'skChin', label: 'Brada (− ustupující, + vysunutá)', unit: 'mm', min: -5, max: 5, step: 0.1, store: 'lib' },
+      { key: 'skJaw', label: 'Dolní čelist (− předkus, + podkus)', unit: 'mm', min: -6, max: 6, step: 0.1, store: 'lib' },
       { key: 'jawDeg', label: 'Otevření úst', unit: '°', min: 0, max: 35, step: 1, store: 'lib' },
       { key: 'marks', label: 'Měřicí body', type: 'select', store: 'lib', options: [
         { value: 'on', label: 'Zobrazit' }, { value: 'off', label: 'Skrýt' },
@@ -340,7 +346,7 @@ export const library = [
 
 /** Varianta lebky z nastavení knihovny. */
 function libSkullVariant(lib) {
-  return { sex: lib.skSex, age: lib.skAge, pop: lib.skPop, indiv: {} };
+  return { sex: lib.skSex, age: lib.skAge, pop: lib.skPop, indiv: {}, shape: { brow: lib.skBrow, chin: lib.skChin, jaw: lib.skJaw } };
 }
 
 export const librarySections = library.map((m) => ({

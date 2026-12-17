@@ -47,6 +47,7 @@ export function skullVariantFor(presetId, v, pop = 'eu') {
       XCB: r((v.headWidth ?? d.headWidth) / d.headWidth), GOL: r((v.headLength ?? d.headLength) / d.headLength),
       ZYB: r(v.faceWidth ?? 1), NPH: r(v.faceHeight ?? 1), NLB: r(v.noseWidth ?? 1), GOG: r(v.jawWidth ?? 1),
     },
+    shape: { brow: r(v.browMm ?? 0), chin: r(v.chinMm ?? 0), jaw: r(v.jawMm ?? 0) },
   };
 }
 

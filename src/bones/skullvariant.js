@@ -106,6 +106,21 @@ const CHILD_SHAPE = {
   glabella: [0, 0, -4], supraorbitale: [0, 0, -2.5], mastoidale: [0, 6, 0], pogonion: [0, 0, -2],
 };
 
+// Individuální tvarové posuny v mm na jednotku posuvníku (kladné = dopředu).
+// Rozptyl mezi jednotlivci je u těchto znaků větší než mezi pohlavími a populacemi.
+//  brow: nadočnicové oblouky a glabella (vystouplost obočí),
+//  chin: brada (pogonion) dopředu / dozadu,
+//  jaw:  celá dolní čelist dopředu (podkus, skus III. třídy) nebo dozadu
+//        (ustupující čelist s předkusem, II. třída); kloubní výběžky zůstávají v kloubu.
+const INDIV_SHAPE = {
+  brow: { glabella: [0, 0, 1], supraorbitale: [0, 0, 0.7], nasion: [0, 0, 0.25] },
+  chin: { pogonion: [0, 0, 1], gnathion: [0, 0, 0.8], menton: [0, 0, 0.5] },
+  jaw: {
+    infradentale: [0, 0, 1], pogonion: [0, 0, 1], gnathion: [0, 0, 1], menton: [0, 0, 1],
+    gonion: [0, 0, 0.45], coronion: [0, 0, 0.6],
+  },
+};
+
 export const AGE_MIN = 6, AGE_ADULT = 20;
 
 const smooth = (t) => { const x = Math.min(1, Math.max(0, t)); return x * x * (3 - 2 * x); };
@@ -118,9 +133,10 @@ export const measure = (L, key) => dist(L[MEASURES[key].a], L[MEASURES[key].b]);
 /**
  * Výchozí parametry varianty.
  * sex: 0 = žena, 1 = muž (mezi tím plynule), age v letech, pop: klíč z POPULATIONS,
- * indiv: individuální násobky měr, např. { ZYB: 1.03 }.
+ * indiv: individuální násobky měr, např. { ZYB: 1.03 },
+ * shape: individuální tvarové posuny v mm { brow, chin, jaw } (viz INDIV_SHAPE).
  */
-export const DEFAULT_VARIANT = { sex: 1, age: 25, pop: 'eu', indiv: {} };
+export const DEFAULT_VARIANT = { sex: 1, age: 25, pop: 'eu', indiv: {}, shape: {} };
 
 /** Cílové poměry měr k výchozí lebce a tvarové posuny v mm. */
 export function variantTargets(v) {
@@ -143,6 +159,7 @@ export function variantTargets(v) {
   add(FEMALE_SHAPE, fem);
   add(pop.shape, 1);
   add(CHILD_SHAPE, 1 - adult);
+  for (const [k, mm] of Object.entries(v.shape ?? {})) if (INDIV_SHAPE[k] && mm) add(INDIV_SHAPE[k], mm);
   return { ratio, shape };
 }
 

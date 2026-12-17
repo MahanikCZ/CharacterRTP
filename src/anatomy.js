@@ -13,7 +13,7 @@
  */
 
 // Lebka: individuální násobky měr (1 = podle pohlaví, věku a populace).
-const SKULL_DEFAULTS = { faceWidth: 1, faceHeight: 1, noseWidth: 1, jawWidth: 1 };
+const SKULL_DEFAULTS = { faceWidth: 1, faceHeight: 1, noseWidth: 1, jawWidth: 1, browMm: 0, chinMm: 0, jawMm: 0 };
 
 export const PRESETS = {
   male: {
@@ -80,6 +80,8 @@ const SHARED_RANGES = {
   // Lebka: pohlaví 0 = žena, 1 = muž; věk v letech (data růstu od 6 let).
   skullSex: [0, 1], skullAge: [6, 30],
   faceWidth: [0.9, 1.1], faceHeight: [0.9, 1.1], noseWidth: [0.85, 1.15], jawWidth: [0.9, 1.1],
+  // Tvarové posuny v mm (0 = podle pohlaví, věku a populace).
+  browMm: [-3, 4], chinMm: [-5, 5], jawMm: [-6, 6],
 };
 
 /** Realistické rozmezí parametru pro daný preset. */
