@@ -175,6 +175,10 @@ najdeš ji v `src-tauri\target\release\bundle\nsis`.
 | `src/bones/skullvariant.js` | Míry lebky podle pohlaví, věku a populace → cílové polohy měřicích bodů |
 | `src/bones/tps.js` | Thin-plate spline: hladká deformace prostoru podle dvojic bodů |
 | `src/bones/shapes.js` | Společná tělesa pro kosti (destička, kapsle, elipsoid) |
+| `src/face/tissue.js` | Tabulka tlouštěk měkkých tkání obličeje (pohlaví, věk, BMI) |
+| `src/face/face.js` | Obličej z lebky: kolíky tkání, povrch kůže, šablona sítě s kruhy kolem očí a úst |
+| `src/face/parts.js` | Díly hlavy pro editor (kůže, dočasné oči a podstavec, kolíky) |
+| `src/face/face.worker.js` | Počítá obličej na pozadí |
 | `src/partmesh.worker.js` | Dopočítá jemné tvary obratlů na pozadí |
 | `src/sdf.js` | Vzdálenostní pole těles a jejich hladké spojení |
 | `src/remesh.js` | Retopologie: spojené tělo pokryté čtyřúhelníky |
@@ -215,6 +219,33 @@ Poměry jsou zaokrouhlené odhady podle průměrů skupin z Howellsovy databáze
 V editoru: sekce **Hlava** (pohlavní znaky 0–1, věk, populace, šířka a výška obličeje, šířka nosního otvoru a dolní
 čelisti, nadočnicové oblouky, vysunutí brady a posun dolní čelisti pro předkus a podkus v mm; šířka a délka hlavy mění mozkovnu), v knihovně „Lebka a dolní čelist“ s kontrolou dosažených měr.
 Presety: muž 1 / 25 let, žena 0 / 25 let, dítě 0,5 / 6 let. Zuby jsou zatím dospělé (dětský chrup přijde se zuby).
+
+## Hlava s obličejem (neutrální)
+
+V knihovně je položka **Hlava s obličejem (neutrální)**: realistický obličej postavený na lebce postupem forenzní
+rekonstrukce (`src/face/`).
+
+1. **Kolíky tloušťky tkání.** Na lebku se kolmo „zapíchá“ asi 50 kolíků (32 druhů bodů, většinou po párech) dlouhých
+   tolik, kolik měří kůže, tuk a sval nad kostí. Hodnoty jsou z Stephan & Simpson 2008 (T-tabulky) a De Greef a kol.
+   2006 (967 lidí; vliv pohlaví, věku a BMI), pro děti Wilkinson 2002 a Stephan 2013. Čelo 4–6 mm, nos 2–3 mm, rty
+   11–13 mm, brada 11 mm, tváře 18–24 mm. BMI mění hlavně tváře, čelist a krk, věk ztenčuje rty a zesiluje bradu.
+2. **Povrch kůže** je vzdálenostní pole: vzdálenost ke kosti minus tloušťka tkáně (hladce interpolovaná z kolíků),
+   upečená do mřížky 2,5 mm a rozmazaná, aby kůže nekopírovala drobné hrany kosti. Přidají se svaly, které vyplní
+   prohlubně (spánkový sval, žvýkač, tukový polštář tváře), a pravidla pro to, co kolíky neurčí:
+   oční koule 24 mm uprostřed očnice (rohovka asi 16 mm před vnějším okrajem očnice), koutky očí podle slzné kosti
+   a okraje očnice; nos podle šířky nosního otvoru (+10 mm) a polohy nosní trny; ústní štěrbina asi 2 mm nad hranou
+   horních řezáků, koutky pod vnitřním okrajem duhovky; rty jako polštářky nad a pod štěrbinou;
+   krk jako eliptická trubka (obvod asi 38,5 cm muž, 33 cm žena, +0,6 cm na jednotku BMI).
+3. **Šablona sítě** se na povrch promítne vždy stejně, takže každá postava má stejnou topologii (důležité pro tvarové
+   klíče mimiky a lip sync): 128 sloupců kolem hlavy, čtvercová čepička na temeni bez trojúhelníků, řádky a sloupce
+   ukotvené na střed očí, ústa a zvukovod. Kolem každého oka jsou kruhy hran až k okraji víček (víčko má i tloušťku,
+   uvnitř je otvor pro oční kouli), kolem úst kruhy hran (nejvzdálenější vede po nosoretní rýze), štěrbina mezi rty
+   a dovnitř ústní vak. Krk končí otevřeným okrajem na dočasném podstavci busty. Asi 9 800 vrcholů, téměř jen čtyřúhelníky.
+
+Posuvníky: pohlaví, věk (6–80 let), postava (BMI 16–38), populace. Volba **Zobrazit** ukáže polovinu kůže s lebkou
+a kolíky, nebo jen lebku s kolíky (kontrola). Export (GLB, glTF, OBJ) obsahuje kůži, dočasné oční koule a podstavec;
+lebka a kolíky se neexportují. Varianty lebky se počítají pár sekund na pozadí. Uši, skutečné oči, zuby a mimika
+přijdou v dalších krocích.
 
 ## Loket, předloktí, ruka, kotník a chodidlo
 

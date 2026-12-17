@@ -8,6 +8,7 @@ import { buildSkeleton } from '../skeleton.js';
 import { PRESETS } from '../anatomy.js';
 import { skullParts, skullGeometry, skullReady } from '../bones/skull.js';
 import { POPULATIONS, MEASURES } from '../bones/skullvariant.js';
+import { faceParts, faceInfo, faceFor } from '../face/parts.js';
 
 const popOptions = Object.entries(POPULATIONS).map(([value, p]) => ({ value, label: p.label }));
 
@@ -342,6 +343,26 @@ export const library = [
       { key: 'lengthCm', label: 'Měřítko', unit: '%', min: 50, max: 150, step: 1, store: 'lib' },
     ],
   },
+  {
+    id: 'oblicej', name: 'Hlava s obličejem (neutrální)', lengthCm: 100,
+    // Forenzní rekonstrukce: kolíky tloušťky tkání na lebce, z nich povrch
+    // kůže a na něm pevná šablona sítě s kruhy hran kolem očí a úst.
+    ownMesh: true, // exportuje se vlastní síť (ne retopologie ze vzdálenostního pole)
+    build: (lib) => (skullReady() ? faceParts(lib).parts : []),
+    info: (parts, lib) => (skullReady() ? faceInfo(faceFor(lib), lib) : 'Lebka není načtená.'),
+    props: [
+      { key: 'fcSex', label: 'Pohlaví (0 žena, 1 muž)', unit: '0–1', min: 0, max: 1, step: 0.01, store: 'lib' },
+      { key: 'fcAge', label: 'Věk', unit: 'roky', min: 6, max: 80, step: 1, store: 'lib' },
+      { key: 'fcBmi', label: 'Postava (BMI: 17 hubená, 22 normální, 30+ obézní)', unit: 'BMI', min: 16, max: 38, step: 0.5, store: 'lib' },
+      { key: 'fcPop', label: 'Populace (tvar lebky)', type: 'select', store: 'lib', options: popOptions },
+      { key: 'fcView', label: 'Zobrazit', type: 'select', store: 'lib', options: [
+        { value: 'skin', label: 'Kůže' },
+        { value: 'half', label: 'Polovina kůže, lebka a kolíky tkání' },
+        { value: 'pegs', label: 'Jen lebka a kolíky tkání' },
+      ] },
+    ],
+    exportProps: exportProps.filter((p) => p.key === 'format' || p.type === 'button'),
+  },
 ];
 
 /** Varianta lebky z nastavení knihovny. */
@@ -351,5 +372,5 @@ function libSkullVariant(lib) {
 
 export const librarySections = library.map((m) => ({
   id: `lib-${m.id}`, name: m.name, model: m,
-  props: [{ type: 'info', id: 'lib-info' }, ...m.props, ...exportProps],
+  props: [{ type: 'info', id: 'lib-info' }, ...m.props, ...(m.exportProps ?? exportProps)],
 }));

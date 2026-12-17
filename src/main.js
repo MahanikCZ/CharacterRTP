@@ -14,6 +14,8 @@ import RemeshWorker from './remesh.worker.js?worker&inline';
 import { setSkullData } from './bones/skull.js';
 import skullBinUrl from './assets/skull.bin?inline';
 import skullLandmarks from './assets/skull_landmarks.json';
+import FaceWorker from './face/face.worker.js?worker&inline';
+import { setFaceRequester, storeFace, faceFailed } from './face/parts.js';
 
 // Lebka: binární data jsou vložená přímo v kódu (base64), takže fungují
 // v aplikaci i v náhledu bez stahování souborů.
@@ -29,7 +31,8 @@ const state = {
   // Nastavení retopologie a exportu (nemění se s presetem).
   // Knihovna procedurálních modelů (ikona knížky).
   lib: { open: false, item: 'tibia', lengthCm: 42.3, thick: 1, side: 'L', rings: 'on', level: 12, profile: 'male', jawDeg: 0, marks: 'on',
-    skSex: 1, skAge: 25, skPop: 'eu', skBrow: 0, skChin: 0, skJaw: 0 },
+    skSex: 1, skAge: 25, skPop: 'eu', skBrow: 0, skChin: 0, skJaw: 0,
+    fcSex: 1, fcAge: 30, fcBmi: 23, fcPop: 'eu', fcView: 'skin' },
   exp: { view: 'parts', wire: 'on', cellMm: 5, blendCm: 1, content: 'mesh', format: 'glb' },
 };
 function loadPreset(id) {
@@ -117,15 +120,17 @@ function rebuild() {
 /** Překreslí náhled: kostru z primitiv, nebo spojené tělo (síť čtyřúhelníků). */
 function display() {
   // Síť ukážeme jen pokud patří ke stejnému režimu (postava / knihovna).
-  const showMesh = state.exp.view === 'mesh' && remeshed && remeshed.lib === state.lib.open;
-  const parts = showMesh ? [remeshed.mesh] : currentParts;
+  const showMesh = state.exp.view === 'mesh' && remeshed && remeshed.lib === state.lib.open && !(state.lib.open && libModel().ownMesh);
+  // viewMesh: díl se v náhledu ukáže jinak (null = skrytý), exportuje se celý.
+  const parts = showMesh ? [remeshed.mesh] : currentParts.map((p) => (p.viewMesh === undefined ? p : p.viewMesh)).filter(Boolean);
   view.geometry.dispose();
   edges.geometry.dispose();
   view.geometry = mergeGeometries(parts.map((p) => p.toBufferGeometry()));
   // Hrany: u kostry jen u kvádrů, u sítě všechny (aby byly vidět čtyřúhelníky).
-  const lined = showMesh ? (state.exp.wire === 'on' ? parts : []) : parts.filter((p) => !p.smooth);
+  const own = state.lib.open && libModel().ownMesh; // hlava s obličejem: vlastní síť čtyřúhelníků
+  const lined = showMesh || own ? (state.exp.wire === 'on' ? parts.filter((p) => !p.helper) : []) : parts.filter((p) => !p.smooth);
   edges.geometry = lined.length ? mergeGeometries(lined.map((p) => p.toEdgesGeometry())) : new THREE.BufferGeometry();
-  edges.material = showMesh ? wireMaterial : edgeMaterial;
+  edges.material = showMesh || own ? wireMaterial : edgeMaterial;
   rings.geometry.dispose();
   rings.geometry = new THREE.BufferGeometry();
   if (state.lib.open && libModel().rings && state.lib.rings === 'on') {
@@ -400,7 +405,11 @@ async function runExport(format) {
     // V knihovně se exportuje jen prohlížený model pod svým názvem.
     const label = state.lib.open ? (currentParts.length === 1 ? currentParts[0].name : libModel().name.split(' ')[0].normalize('NFD').replace(/[\u0300-\u036f]/g, '')) : 'Postava';
     let parts = currentParts.filter((p) => !p.helper); // kontrolní body se neexportují
-    if (state.exp.content === 'mesh') {
+    if (state.lib.open && libModel().ownMesh && !parts.some((p) => p.name === 'Hlava')) {
+      say('Obličej se ještě počítá, zkus export za chvíli.');
+      return;
+    }
+    if (state.exp.content === 'mesh' && !(state.lib.open && libModel().ownMesh)) {
       const mesh = (await computeRemesh()).mesh;
       mesh.name = label;
       parts = [mesh];
@@ -481,6 +490,31 @@ for (const sp of document.querySelectorAll('.splitter')) {
     if (pendingParts) say(`Dopočítávám jemné tvary obratlů… zbývá ${pendingParts}`);
   };
   for (const pw of pool) pw.onmessage = onFine;
+}
+
+// ---------- Obličej z lebky na pozadí ----------
+// Počítá se vždy jen jeden obličej; při tažení posuvníku se mezitím
+// nahromaděné požadavky zahodí a spočítá se až ten poslední.
+{
+  let fw = null, busy = false, queued = null;
+  const run = ({ key, G, opts }) => {
+    fw ??= new FaceWorker();
+    busy = true;
+    fw.onmessage = (e) => {
+      const { key: k, face, error } = e.data;
+      busy = false;
+      if (error) { faceFailed(k); say(`Obličej se nepovedl: ${error}`); } else storeFace(k, face);
+      if (queued) { const q = queued; queued = null; run(q); }
+      if (!error && state.lib.open && libModel().ownMesh) { rebuild(); say(queued || busy ? 'Počítám obličej z lebky…' : 'Obličej je hotový'); }
+    };
+    say('Počítám obličej z lebky…');
+    fw.postMessage({ key, G, opts });
+  };
+  setFaceRequester((key, G, opts) => {
+    if (!busy) { run({ key, G, opts }); return; }
+    if (queued) faceFailed(queued.key); // zastaralý požadavek
+    queued = { key, G, opts };
+  });
 }
 
 // ---------- Start ----------
