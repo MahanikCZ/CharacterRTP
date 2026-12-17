@@ -17,6 +17,7 @@
 
 import { evalTps } from '../bones/tps.js';
 import { TISSUE_POINTS, tissueDepth } from './tissue.js';
+import { maskField } from './mask.js';
 
 // ---------- Šablona sítě (pevná topologie) ----------
 export const TEMPLATE = {
@@ -36,6 +37,13 @@ const lerp3 = (a, b, t) => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2],
 const smooth01 = (x) => { const t = Math.min(1, Math.max(0, x)); return t * t * (3 - 2 * t); };
 
 /** Hladké minimum (sjednocení s oblým přechodem šířky k). */
+// Řešení soustavy 3×3 (Cramerovo pravidlo).
+function solve3(A, b) {
+  const det = (M) => M[0][0] * (M[1][1] * M[2][2] - M[1][2] * M[2][1]) - M[0][1] * (M[1][0] * M[2][2] - M[1][2] * M[2][0]) + M[0][2] * (M[1][0] * M[2][1] - M[1][1] * M[2][0]);
+  const D = det(A);
+  return [0, 1, 2].map((k) => det(A.map((row, i) => row.map((v, j) => (j === k ? b[i] : v)))) / D);
+}
+
 function smin(a, b, k) {
   const h = Math.max(k - Math.abs(a - b), 0) / k;
   return Math.min(a, b) - h * h * k * 0.25;
@@ -195,7 +203,7 @@ function boneGrid(g, x, y, z) {
   return lerp(lerp(c00, c10, v), lerp(c01, c11, v), w) * g.unit + out;
 }
 
-function makeSkin(G, pegs, F) {
+function makeSkin(G, pegs, F, mask = null) {
   const cg = G.cranium.grid, mg = G.mandible.grid, inv = G.inv, k = G.k ?? 1, T = [0, 0, 0];
   const bone = (x, y, z) => {
     if (inv) { evalTps(inv, x, y, z, T); return Math.min(boneGrid(cg, T[0], T[1], T[2]), boneGrid(mg, T[0], T[1], T[2])) * k; }
@@ -254,7 +262,7 @@ function makeSkin(G, pegs, F) {
     for (const o of orbit) d = smin(d, ellDist(x, y, z, o.c, o.r), 6);
     for (const e of eyes) d = smin(d, len(x - e.E[0], y - e.E[1], z - e.E[2]) - (e.r + 1.6), 7);
     for (const c of ears) d = smin(d, len(x - c[0], y - c[1], z - c[2]) - 8 * F.size, 6);
-    if (z > 60 && Math.abs(x) < 40 && y < 40 && y > -45) d = smin(d, nose(x, y, z), 3);
+    if (!mask && z > 60 && Math.abs(x) < 40 && y < 40 && y > -45) d = smin(d, nose(x, y, z), 3);
     // Krk: eliptická trubka, nahoře končí uvnitř hlavy.
     const nz = K.zAt(y), q = len(x / K.a, 0, (z - nz) / K.b);
     const dn = Math.max((q - 1) * Math.min(K.a, K.b), y - K.yTop);
@@ -271,6 +279,33 @@ function makeSkin(G, pegs, F) {
     if (i === 0) z0 = zs;
     lips.push({ c: [x, Mo.y + (1 + 3.2 * w) * F.size, zs - 4.5 * F.size], r: [Mo.halfW * 0.34, (1.2 + 3 * w) * F.size, 5.5 * F.size] });
     lips.push({ c: [x, Mo.y - (1.2 + 3.6 * w) * F.size, zs - 5.6 * F.size], r: [Mo.halfW * 0.34, (1.2 + 3.4 * w) * F.size, 6 * F.size] });
+  }
+  if (mask) {
+    // Nos a rty z referenční masky (mask.js): výšky natažené na body z lebky.
+    const L = G.lm, n = F.nose, sz = F.size, Mw = Mo.halfW;
+    const T = {
+      n: [0, L.nasion[1]], prn: [0, n.prn[1]], sn: [0, n.sn[1]], st: [0, Mo.y],
+      chL: [Mw, Mo.y], chR: [-Mw, Mo.y], alL: [n.alarHalf, n.sn[1] + 4 * sz], alR: [-n.alarHalf, n.sn[1] + 4 * sz],
+    };
+    const region = {
+      nose: { c: [0, (L.nasion[1] + n.sn[1]) / 2], r: [n.alarHalf + 13 * sz, (L.nasion[1] - n.sn[1]) / 2 + 9 * sz] },
+      mouth: { c: [0, Mo.y - 3 * sz], r: [Mw + 15 * sz, 23 * sz] },
+    };
+    const M = maskField(mask, T, (x, y) => traceIn(base, [x, y, 0], [0, 0, 1], 260)[2], region);
+    const skin = (x, y, z) => {
+      const d = base(x, y, z);
+      if (z < 40) return d; // maska platí jen vpředu na obličeji
+      let w = M.W(x, y);
+      if (w <= 0) return d;
+      const Z = M.Z(x, y);
+      if (!Number.isFinite(Z)) return d;
+      w *= smooth01((z - (Z - 45)) / 15); // hluboko za povrchem obličeje už ne
+      const gx = (M.Z(x + 0.5, y) - M.Z(x - 0.5, y)) || 0, gy = (M.Z(x, y + 0.5) - M.Z(x, y - 0.5)) || 0;
+      return (1 - w) * d + w * (z - Z) / Math.sqrt(1 + gx * gx + gy * gy);
+    };
+    skin.base = base;
+    skin.groove = M.groove;
+    return skin;
   }
   const skin = (x, y, z) => {
     let d = base(x, y, z);
@@ -355,11 +390,11 @@ function traceIn(f, o, d, far = 230) {
  * @param o  { sex 0–1, age roky, bmi }
  * @returns { positions (mm), faces, pegs, eyes, neck, base, groups }
  */
-export function buildFace(G, { sex = 1, age = 30, bmi = 23 } = {}) {
+export function buildFace(G, { sex = 1, age = 30, bmi = 23, mask = null } = {}) {
   const TP = TEMPLATE, N = TP.N, R = TP.R, H = N / 2;
   const pegs = placePegs(G, sex, age, bmi);
   const F = featureRules(G, pegs, sex, age, bmi);
-  const f = makeSkin(G, pegs, F);
+  const f = makeSkin(G, pegs, F, mask);
   const L = G.lm;
 
   // Střed hlavy, odkud se paprsky promítají.
@@ -544,8 +579,24 @@ export function buildFace(G, { sex = 1, age = 30, bmi = 23 } = {}) {
   {
     const P = TP.mouth, mw = F.mouth.halfW, y0 = F.mouth.y;
     const front = (x, y) => traceIn(f.base, [x, y, 0], [0, 0, 1], 260); // povrch bez rtů
+    // Štěrbina z masky: vyhlazená souměrnou křivkou y = a + b·x² + c·x⁴ (body z masky jsou zubaté).
+    let gr = null;
+    if (f.groove && f.groove.length > 5) {
+      const A = [[0, 0, 0], [0, 0, 0], [0, 0, 0]], B = [0, 0, 0];
+      for (const [x, y] of f.groove) {
+        const q = (x / mw) ** 2, r = [1, q, q * q];
+        for (let i = 0; i < 3; i++) { B[i] += r[i] * y; for (let j = 0; j < 3; j++) A[i][j] += r[i] * r[j]; }
+      }
+      const c = solve3(A, B);
+      if (c.every(Number.isFinite)) gr = c;
+    }
+    const grooveY = (x) => { const q = (x / mw) ** 2; return gr[0] + gr[1] * q + gr[2] * q * q; };
     const lipLine = (dy) => (t) => {
       const x = lerp(-mw, mw, t), q = Math.abs(x) / mw;
+      if (gr) {
+        const y = grooveY(x) + dy;
+        return [x, y, traceIn(f, [x, y, 0], [0, 0, 1], 260)[2] - 0.3];
+      }
       const y = y0 + 0.5 * q * q - 0.8 * Math.exp(-((x / 6) ** 2)) + dy;
       const s = front(x, y);
       return [x, y, s[2] - lerp(1.0, 2.5, q * q)];
