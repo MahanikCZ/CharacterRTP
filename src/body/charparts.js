@@ -1,3 +1,4 @@
+import PHILTRUM from '../assets/gnm_philtrum.json';
 // Díly celé postavy pro editor a export: kůže (tělo + hlava v jedné síti),
 // oči, zuby, dásně a jazyk. Všechny díly jsou napojené na kostru (Mixamo + oči),
 // kůže a ústa nesou i tvary mimiky.
@@ -30,13 +31,21 @@ export function bodyOptions(lib) {
   };
 }
 
+/** Žlábek pod nosem (filtrum): posun vrcholů hlavy podél normály, amount 0 = bez úpravy. */
+function withPhiltrum(head, amount) {
+  if (!amount) return head;
+  const P = Float32Array.from(head.positions), { idx, d } = PHILTRUM;
+  idx.forEach((v, j) => { for (let k = 0; k < 3; k++) P[3 * v + k] += amount * d[3 * j + k]; });
+  return { ...head, positions: P };
+}
+
 // Mezipaměť: postava pro danou hlavu a nastavení těla (sešití trvá asi 0,1 s).
 const cache = new WeakMap();
 function characterFor(head, lib) {
-  const o = bodyOptions(lib), key = JSON.stringify(o);
+  const o = bodyOptions(lib), key = JSON.stringify(o) + `|${lib.gnPhiltrum}`;
   let m = cache.get(head); if (!m) { m = new Map(); cache.set(head, m); }
   if (!m.has(key)) {
-    const ch = buildCharacter(o, head, gnmTopo());
+    const ch = buildCharacter(o, withPhiltrum(head, lib.gnPhiltrum ?? 1), gnmTopo());
     // tvary mimiky pro kůži: jen vrcholy hlavy, zbytek nula
     const n = ch.positions.length / 3;
     ch.skinMorphs = [];

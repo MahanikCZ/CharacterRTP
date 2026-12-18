@@ -49,7 +49,7 @@ const state = {
   lib: { open: false, item: 'tibia', lengthCm: 42.3, thick: 1, side: 'L', rings: 'on', level: 12, profile: 'male', jawDeg: 0, marks: 'on',
     skSex: 1, skAge: 25, skPop: 'eu', skBrow: 0, skChin: 0, skJaw: 0,
     fcSex: 1, fcAge: 30, fcBmi: 23, fcPop: 'eu', fcView: 'skin',
-    gnSex: 1, gnAge: 30, gnBmi: 23, gnPop: 'eu', gnEth: 'auto', ...GNM_FEATURE_DEFAULTS, gnExpr: 'none', gnExprAmt: 100, gnView: 'skin', gnIris: '#5a7a95', gnPupil: 0, gnMissing: [],
+    gnSex: 1, gnAge: 30, gnBmi: 23, gnPop: 'eu', gnEth: 'auto', gnPhiltrum: 1, ...GNM_FEATURE_DEFAULTS, gnExpr: 'none', gnExprAmt: 100, gnView: 'skin', gnIris: '#5a7a95', gnPupil: 0, gnMissing: [],
     chHeight: 178, chMuscle: 0.5, chLegs: 1, chArms: 1, chCup: 0.5, chFirm: 0.5, chBrVol: 0, chBrDist: 0, chBrPoint: 0, chBrTrans: 0, chBraLift: 0.6, chBraPush: 0.5, chBraView: 'off', chSkinView: 'textured', skTone: 'auto', skToneFine: 0, skBlood: 0.5, skFreckles: 0.1, skMoles: 0.3, skAgeSpots: 1, skOil: 0.5, skState: 'fresh', skStateAmt: 1, skWrinkles: 1, skWrFore: 1, skWrEyes: 1, skWrMouth: 1, chButt: 0, chHipW: 0, chHipD: 0, chHipH: 0, chWaist: 0, chBelly: 0, chTone: 0 },
   exp: { view: 'parts', wire: 'on', cellMm: 5, blendCm: 1, content: 'mesh', format: 'glb' },
 };
@@ -173,7 +173,7 @@ function skinTexOptions(part, forExport = false) {
   return {
     tone: L.skTone, toneFine: L.skToneFine, blood: L.skBlood, freckles: L.skFreckles, moles: L.skMoles, ageSpots: L.skAgeSpots, oil: L.skOil,
     age: Math.max(18, state.values.skullAge), eth: part?.eth ?? 'WHITE', state: st,
-    wrinkles: L.skWrinkles, wrFore: L.skWrFore, wrEyes: L.skWrEyes, wrMouth: L.skWrMouth, expr,
+    philtrum: L.gnPhiltrum, wrinkles: L.skWrinkles, wrFore: L.skWrFore, wrEyes: L.skWrEyes, wrMouth: L.skWrMouth, expr,
   };
 }
 /** Materiály s vygenerovanými texturami kůže (null, dokud se mapy načítají). */

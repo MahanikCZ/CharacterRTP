@@ -131,6 +131,7 @@ export const sections = [
     id: 'face', name: 'Obličej a mimika', props: [
       { key: 'gnEth', label: 'Rysy měkkých tkání obličeje', type: 'select', store: 'lib', options: gnmEthOptions },
       ...GNM_FEATURES.map((f) => ({ key: f.key, label: f.label, unit: '×', min: -1.5, max: 1.5, step: 0.05, store: 'lib' })),
+      { key: 'gnPhiltrum', label: 'Žlábek pod nosem (filtrum): 0 žádný, 1 běžný, 2 výrazný', unit: '×', min: 0, max: 2, step: 0.05, store: 'lib' },
       { key: 'gnIris', label: 'Barva duhovky', type: 'color', store: 'lib' },
       { key: 'gnPupil', label: 'Velikost zornic (− úzké, + široké)', unit: '×', min: -1, max: 1.5, step: 0.05, store: 'lib' },
       { key: 'gnMissing', label: 'Zuby (klikni na zub a vyndáš ho, horní řada = horní čelist)', type: 'teeth', rows: TEETH_ROWS, store: 'lib' },

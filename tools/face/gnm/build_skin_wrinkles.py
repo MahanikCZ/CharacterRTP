@@ -1,6 +1,7 @@
 """Mapy vrásek hlavy (výška rýhy 0–1, RGB PNG 2048², UV hlavy GNM).
   src/assets/skin/head_wrinkles_1.png  vrásky věkem: R čelo (příčné vrásky, mezi obočím), G oči (vějířky, pod očima), B ústa (nosoretní rýha, koutky, nad rtem, brada)
   src/assets/skin/head_wrinkles_2.png  vrásky z mimiky: R zdvižené obočí, G zamračení, B úsměv
+  src/assets/skin/head_detail.png      stálé tvary: R žlábek pod nosem (výška, 0,5 = rovina)
 Vrásky jsou křivky zadané v čelním pohledu (x, y v mm na šabloně GNM), promítnuté
 na povrch obličeje; rýha má gaussovský průřez a ke koncům se ztrácí.
 usage: /tmp/gvenv/bin/python tools/face/gnm/build_skin_wrinkles.py (z kořene repozitáře)"""
@@ -132,3 +133,17 @@ def bake(groups, path):
 
 bake([age_fore, age_eyes, age_mouth], 'src/assets/skin/head_wrinkles_1.png')
 bake([raise_, frown, smile], 'src/assets/skin/head_wrinkles_2.png')
+
+# ---- stálé tvary v textuře: žlábek pod nosem (filtrum) ----
+# head_detail.png R: výška 0,5 = rovina, víc = vystouplé (sloupky filtra), méně = žlábek.
+SUB_Y, LIP_Y = 252.4, 239.6  # pod nosem (subnasale) a horní okraj rtu uprostřed, šablona GNM
+x, y = Ps[:, 0], Ps[:, 1]
+t = np.clip((y - LIP_Y) / (SUB_Y - LIP_Y), -0.3, 1.3)
+ss = lambda a, b, v: np.clip((v - a) / (b - a), 0, 1) ** 2 * (3 - 2 * np.clip((v - a) / (b - a), 0, 1))
+env = ss(-0.12, 0.12, t) * (1 - ss(0.78, 1.05, t)) * (Ps[:, 2] > 118) * (np.abs(x) < 12)
+tc = np.clip(t, 0, 1); xc = 5.6 - 2.0 * tc  # sloupky se k nosu sbíhají
+# široký mělký žlábek mezi sloupky a měkké sloupky (ne ostré hrany)
+H = env * (0.55 * np.exp(-((np.abs(x) - xc) / 2.3) ** 2) - 0.7 * np.exp(-(x / (0.8 * xc)) ** 2))
+img = np.zeros((S2 * S2, 3), np.float32); img[:, 0] = 0.5; img[sel, 0] = 0.5 + 0.5 * H
+save(img.reshape(S2, S2, 3), 'src/assets/skin/head_detail.png')
+print('head_detail hotovo')

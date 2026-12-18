@@ -17,6 +17,7 @@ import bn1 from '../assets/skin/body_noise_1.png?url';
 import bn2 from '../assets/skin/body_noise_2.png?url';
 import hw1 from '../assets/skin/head_wrinkles_1.png?url';
 import hw2 from '../assets/skin/head_wrinkles_2.png?url';
+import hd from '../assets/skin/head_detail.png?url';
 
 export const N = 2048;
 // Model barvy: odraz W·exp(−(M(m)·SM + h·SH + d·SD)) v lineárním RGB. Barevná
@@ -28,6 +29,8 @@ const SH = [0.04, 0.55, 0.42];    // okysličená krev (zčervená)
 const MSAT = 1.15, MGREY = 1.05;
 /** Hloubka vrásek ve výškové mapě (póry mají kolem 0,8); stejná hodnota je v shaderu pro Godot. */
 export const WRINKLE_DEPTH = 5;
+/** Hloubka žlábku pod nosem (filtrum) ve výškové mapě. */
+const PHILTRUM_DEPTH = 5;
 const SD = [0.22, 0.42, 0.18];
 const CAROTENE = [1, 0.985, 0.88]; // žlutavý nádech (karoten, bilirubin), bez něj je kůže moc růžová    // odkysličená krev (namodralé kruhy pod očima, modřiny)
 
@@ -74,8 +77,8 @@ async function pixels(url) {
 /** Načte mapy (jednou); onReady se zavolá, až jsou připravené. */
 export function skinMapsReady(onReady) {
   if (maps) return true;
-  if (!loading) loading = Promise.all([h1, h2, h3, b1, b2, hn1, hn2, bn1, bn2, hw1, hw2].map(pixels)).then((a) => {
-    maps = { head: { r: [a[0], a[1], a[2]], n: [a[5], a[6]], w: [a[9], a[10]] }, body: { r: [a[3], a[4]], n: [a[7], a[8]] } };
+  if (!loading) loading = Promise.all([h1, h2, h3, b1, b2, hn1, hn2, bn1, bn2, hw1, hw2, hd].map(pixels)).then((a) => {
+    maps = { head: { r: [a[0], a[1], a[2]], n: [a[5], a[6]], w: [a[9], a[10]], d: a[11] }, body: { r: [a[3], a[4]], n: [a[7], a[8]] } };
     onReady?.();
   });
   return false;
@@ -143,7 +146,8 @@ function paint(part, o) {
   const ageW = Math.min(1.3, Math.max(0, ((o.age ?? 30) - 25) / 45) ** 1.2) * (o.wrinkles ?? 1);
   const wF = ageW * (o.wrFore ?? 1), wE = ageW * (o.wrEyes ?? 1), wM = ageW * (o.wrMouth ?? 1);
   const ex = o.expr ?? {}, eR = ex.raise ?? 0, eF = ex.frown ?? 0, eS = ex.smile ?? 0;
-  const Wm = maps[part].w, hgt = Float32Array.from(poreMaps()[part]);
+  const Wm = maps[part].w, Dm = maps[part].d, hgt = Float32Array.from(poreMaps()[part]);
+  const phil = (o.philtrum ?? 1) * PHILTRUM_DEPTH;
   for (let i = 0; i < N * N; i++) {
     const c = (a, k) => a[4 * i + k] / 255;
     const mott = c(Nn[0], 0) - 0.5, ff = c(Nn[0], 1), fr = c(Nn[0], 2), mf = c(Nn[1], 0), mr = c(Nn[1], 1), as = c(Nn[1], 2);
@@ -177,6 +181,7 @@ function paint(part, o) {
     }
     h *= 1 - 0.3 * sick - 0.15 * tired - 0.2 * cold * (head ? 0 : 1);
     let cav = 1;
+    if (Dm) { const p = (Dm[4 * i] / 255 - 0.5) * 2; if (p) hgt[i] += phil * p; }
     if (Wm) {
       const g = wF * c(Wm[0], 0) + wE * c(Wm[0], 1) + wM * c(Wm[0], 2) + eR * c(Wm[1], 0) + eF * c(Wm[1], 1) + eS * c(Wm[1], 2);
       if (g > 0) { const gc = Math.min(1, g); hgt[i] -= WRINKLE_DEPTH * g; cav = 1 - 0.08 * gc; rgh += 0.04 * gc; }
