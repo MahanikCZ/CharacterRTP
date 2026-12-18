@@ -64,7 +64,10 @@ export function bodyMesh(o = {}) {
   if (muscle > 1) wm.maxmuscle = 1 + 2 * (muscle - 1);
   const ww = interp(weight, [0, 0.5, 1], ['minweight', 'averageweight', 'maxweight']);
   if (weight > 1) ww.maxweight = 1 + 2 * (weight - 1);
-  const wc = interp(o.cup ?? 0.5, [0, 0.5, 1], ['mincup', 'averagecup', 'maxcup']);
+  // velikost košíčku: 0–1 jako MakeHuman, mimo rozsah se tvar prodlouží (extrapolace)
+  const cup = o.cup ?? 0.5, wc = interp(cup, [0, 0.5, 1], ['mincup', 'averagecup', 'maxcup']);
+  if (cup > 1) wc.maxcup = 1 + 2 * (cup - 1);
+  if (cup < 0) wc.mincup = 1 - 2 * cup;
   const wf = interp(o.firmness ?? 0.5, [0, 0.5, 1], ['minfirmness', 'averagefirmness', 'maxfirmness']);
   const add = (name, w) => {
     if (Math.abs(w) < 1e-6) return;
@@ -158,7 +161,7 @@ function adjacency() {
   return adjCache;
 }
 /** Maska ňader 0–1 podle toho, jak moc vrcholem hýbe tvar „velký košíček“. */
-function maskOf() {
+export function maskOf() {
   if (breastMask) return breastMask;
   const m = new Float32Array(D.V), t = D.tByName.get('b:female-young-averagemuscle-averageweight-maxcup-averagefirmness');
   let mx = 0;
@@ -181,6 +184,8 @@ const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 export function braDelta(o, lift = 0.6, push = 0.5) {
   const fem = 1 - (o.gender ?? 1);
   const out = new Float32Array(D.V * 3);
+  // velká ňadra se k sobě tlačí méně, jinak by se prolnula uprostřed
+  push *= clamp(1 - 1.4 * ((o.cup ?? 0.5) - 0.9), 0.15, 1);
   if (fem < 1e-3 || (lift <= 0 && push <= 0)) return out;
   const br = { ...(o.breast ?? {}) };
   br['breast-trans'] = clamp((br['breast-trans'] ?? 0) + 0.5 * lift, -1, 1);

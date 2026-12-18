@@ -12,7 +12,8 @@
 //  4. vrcholy hlavy převezmou váhy kůže od nejbližších vrcholů těla; oči patří
 //     kostem očí, zuby, dásně a jazyk kosti hlavy.
 // Jednotky uvnitř: mm (osa Y nahoru, postava se dívá k +Z).
-import { bodyData, bodyMesh, joints, retarget, braDelta } from './body.js';
+import { bodyData, bodyMesh, joints, retarget, braDelta, maskOf } from './body.js';
+import { refinePlan, refineAttr } from './refine.js';
 
 const KG = 18; // kruh hran hlavy GNM (počítáno od spodního okraje krku)
 const CHIN_GNM = 12342, CHIN_MH = 5225; // spodek brady uprostřed (pevná topologie obou sítí)
@@ -282,5 +283,38 @@ export function buildCharacter(o, head, topo) {
     for (let v = 0; v < D.V; v++) if (bmap[v] >= 0) for (let c = 0; c < 3; c++) bra[3 * bmap[v] + c] = d[3 * v + c] * s;
   }
 
-  return { positions: pos, faces, nBody, bra, gmap, skinIndex, skinWeight, bones, headOffset: t, eyes: { L: eyeL, R: eyeR }, scale: s, neckLoop: li, heightMm: Math.max(...pos.filter((_, j) => j % 3 === 1)) };
+  // ---- jemnější síť v oblasti ňader (dělení ploch, plynulejší obrys) ----
+  const mask = maskOf();
+  const isBody = new Uint8Array(nAll); for (let v = 0; v < D.V; v++) if (bmap[v] >= 0) isBody[bmap[v]] = 1;
+  const bodyOfMerged = (v) => isBody[v] === 1;
+  let vm = new Float64Array(nAll);
+  for (let v = 0; v < D.V; v++) if (bmap[v] >= 0) vm[bmap[v]] = mask[v];
+  // oblast rozšířit o dva pruhy ploch, aby se zjemnil i záhyb pod prsy
+  for (let it = 0; it < 2; it++) {
+    const add = [];
+    for (const f of faces) if (f.length === 4 && f.some((v) => vm[v] > 0.02) && f.every(bodyOfMerged)) for (const v of f) if (vm[v] <= 0.02) add.push(v);
+    for (const v of add) vm[v] = 0.03;
+  }
+  let fpos = pos, ffaces = faces, fbra = bra, fsi = skinIndex, fsw = skinWeight;
+  const levels = o.refine ?? 2;
+  for (let level = 0; level < levels; level++) {
+    const n0 = fpos.length / 3;
+    const plan = refinePlan(n0, ffaces, (f) => f.every((v) => vm[v] > 0.02 + 0.1 * level));
+    if (!plan.rows.length) break;
+    fpos = refineAttr(plan, fpos, 3); fbra = refineAttr(plan, fbra, 3); vm = refineAttr(plan, vm, 1);
+    // váhy kůže: průměr podle stejných koeficientů, pak 4 nejsilnější kosti
+    const n1 = n0 + plan.rows.length, si = new Uint16Array(n1 * 4), sw = new Float32Array(n1 * 4);
+    si.set(fsi); sw.set(fsw);
+    const mix = (dst, row) => {
+      const acc = new Map();
+      for (const [u, w] of row) for (let c = 0; c < 4; c++) if (fsw[4 * u + c] > 0) acc.set(fsi[4 * u + c], (acc.get(fsi[4 * u + c]) ?? 0) + w * fsw[4 * u + c]);
+      const top = [...acc].sort((x, y) => y[1] - x[1]).slice(0, 4), sum = top.reduce((x, [, w]) => x + w, 0) || 1;
+      for (let c = 0; c < 4; c++) { si[4 * dst + c] = top[c]?.[0] ?? 0; sw[4 * dst + c] = top[c] ? top[c][1] / sum : 0; }
+    };
+    plan.rows.forEach((row, r) => mix(n0 + r, row));
+    for (const [v, row] of plan.moved) mix(v, row);
+    fsi = si; fsw = sw; ffaces = plan.faces;
+  }
+
+  return { positions: fpos, faces: ffaces, nBody, bra: fbra, skinIndex: fsi, skinWeight: fsw, gmap, bones, headOffset: t, eyes: { L: eyeL, R: eyeR }, scale: s, neckLoop: li, heightMm: Math.max(...pos.filter((_, j) => j % 3 === 1)) };
 }

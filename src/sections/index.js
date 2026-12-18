@@ -408,7 +408,7 @@ export const library = [
       { key: 'chMuscle', label: 'Svaly (0 slabé, 0,5 průměr, 1 sportovec)', unit: '0–1', min: 0, max: 1.3, step: 0.05, store: 'lib' },
       { key: 'chLegs', label: 'Délka nohou', unit: '×', min: 0.85, max: 1.15, step: 0.01, store: 'lib' },
       { key: 'chArms', label: 'Délka paží', unit: '×', min: 0.85, max: 1.15, step: 0.01, store: 'lib' },
-      { key: 'chCup', label: 'Ňadra: velikost (jen u žen)', unit: '0–1', min: 0, max: 1, step: 0.05, store: 'lib' },
+      { key: 'chCup', label: 'Ňadra: velikost (jen u žen; nad 1 extrémně velká, nad 1,5 se uprostřed prolínají)', unit: '×', min: 0, max: 2, step: 0.05, store: 'lib' },
       { key: 'chFirm', label: 'Ňadra: pevnost', unit: '0–1', min: 0, max: 1, step: 0.05, store: 'lib' },
       { key: 'chBrVol', label: 'Ňadra: výška posazení (− níž, + výš)', unit: '×', min: -1, max: 1, step: 0.05, store: 'lib' },
       { key: 'chBrDist', label: 'Ňadra: rozestup', unit: '×', min: -1, max: 1, step: 0.05, store: 'lib' },
