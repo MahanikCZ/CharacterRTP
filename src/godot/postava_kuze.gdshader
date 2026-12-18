@@ -20,7 +20,7 @@ uniform sampler2D wrinkle_tex : hint_default_black, filter_linear_mipmap;
 uniform float wrinkle_raise : hint_range(0.0, 1.0) = 0.0;
 uniform float wrinkle_frown : hint_range(0.0, 1.0) = 0.0;
 uniform float wrinkle_smile : hint_range(0.0, 1.0) = 0.0;
-uniform float wrinkle_depth = 8.0; // stejná hloubka jako vrásky věkem zapečené z editoru
+uniform float wrinkle_depth = 5.0; // stejná hloubka jako vrásky věkem zapečené z editoru
 
 uniform float normal_strength : hint_range(0.0, 2.0) = 0.6;
 // prosvítání světla kůží (uši, nos, prsty proti světlu)
@@ -72,8 +72,8 @@ void fragment() {
 		vec3 n = nm * 2.0 - 1.0;
 		n.xy += wrinkle_depth * vec2(gx, -gy);
 		nm = normalize(n) * 0.5 + 0.5;
-		col *= 1.0 - 0.16 * min(1.0, g);
-		rough += 0.05 * min(1.0, g);
+		col *= 1.0 - 0.08 * min(1.0, g);
+		rough += 0.04 * min(1.0, g);
 	}
 	col *= 1.0 - 0.12 * state_sick - 0.05 * state_cold;
 	col *= pow(vec3(1.0, 0.985, 0.92), vec3(state_sick)); // nažloutlá

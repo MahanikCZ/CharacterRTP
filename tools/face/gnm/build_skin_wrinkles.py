@@ -46,7 +46,11 @@ def curve(pts, step=0.25):
   L = np.r_[0, np.cumsum(np.linalg.norm(np.diff(out, axis=0), axis=1))]
   n = max(2, int(L[-1] / step)); s = np.linspace(0, L[-1], n)
   xy = np.stack([np.interp(s, L, out[:, 0]), np.interp(s, L, out[:, 1])], 1)
-  return onsurf(xy), s / L[-1]
+  # jemné zvlnění, aby čára nebyla jako od pravítka
+  tg = np.gradient(xy, axis=0); tg /= np.linalg.norm(tg, axis=1, keepdims=True) + 1e-9
+  nrm = np.stack([-tg[:, 1], tg[:, 0]], 1); ph = rng.uniform(0, 6.3, 3)
+  wig = 0.35 * np.sin(s / 2.3 + ph[0]) + 0.2 * np.sin(s / 0.9 + ph[1]) + 0.1 * np.sin(s / 0.45 + ph[2])
+  return onsurf(xy + nrm * wig[:, None]), s / L[-1]
 
 # poloha každého texelu (mm)
 tris = np.concatenate([quads[:, [0, 1, 2]], quads[:, [0, 2, 3]]]); tuv = np.concatenate([quv[:, [0, 1, 2]], quv[:, [0, 2, 3]]])
@@ -54,17 +58,21 @@ pos, cov = raster(tuv, V[tris], S2); pos = dilate(pos, cov, 6)
 P = pos.reshape(-1, 3)
 sel = np.where((P[:, 2] > 40) & (P[:, 1] > 170))[0]  # jen obličej
 Ps = P[sel]
-breakup = fbm(Ps, 14, 2, 5)  # přerušování vrásek, aby nebyly jako nakreslené
+breakup = fbm(Ps, 22, 2, 5)  # pomalé zeslabování podél vrásky, aby nebyla jako nakreslená
+breakup = np.clip((breakup - 0.2) / 0.6, 0, 1)
+WIDEN = 1.8  # měkčí, širší průřez: vráska je hlavně stín v barvě, reliéf jen jemný
 
 def groove(lines):
   """lines: [(body xy, šířka mm, hloubka)] → výška rýh 0–1 pro texely obličeje."""
   h = np.zeros(len(Ps))
   for pts, w, depth in lines:
     C, t = curve(pts)
-    d, i = cKDTree(C).query(Ps, distance_upper_bound=3.5 * w)
+    d, i = cKDTree(C).query(Ps, distance_upper_bound=3.5 * w * WIDEN * 1.2)
     ok = np.isfinite(d)
-    taper = np.sin(np.pi * np.clip(t[np.minimum(i[ok], len(t) - 1)], 0, 1)) ** 0.6
-    h[ok] = np.maximum(h[ok], depth * taper * np.exp(-(d[ok] / w) ** 2))
+    tt = np.clip(t[np.minimum(i[ok], len(t) - 1)], 0, 1)
+    taper = np.sin(np.pi * tt) ** 0.8
+    ww = w * WIDEN * (0.6 + 0.55 * np.sin(np.pi * tt))  # uprostřed širší, ke koncům tenčí
+    h[ok] = np.maximum(h[ok], depth * taper * np.exp(-(d[ok] / ww) ** 2))
   return h
 
 def both(lines):
@@ -118,7 +126,7 @@ def bake(groups, path):
   img = np.zeros((S2 * S2, 3), np.float32)
   for c, lines in enumerate(groups):
     h = groove(lines)
-    img[sel, c] = h * (0.55 + 0.45 * breakup)
+    img[sel, c] = h * (0.35 + 0.65 * breakup)
   save(img.reshape(S2, S2, 3), path)
   print(path, 'hotovo')
 

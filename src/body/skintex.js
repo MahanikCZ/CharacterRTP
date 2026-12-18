@@ -27,7 +27,7 @@ const SM = [0.95, 1.349, 1.9475]; // melanin (víc pohlcuje modrou)
 const SH = [0.04, 0.55, 0.42];    // okysličená krev (zčervená)
 const MSAT = 1.15, MGREY = 1.05;
 /** Hloubka vrásek ve výškové mapě (póry mají kolem 0,8); stejná hodnota je v shaderu pro Godot. */
-export const WRINKLE_DEPTH = 8;
+export const WRINKLE_DEPTH = 5;
 const SD = [0.22, 0.42, 0.18];
 const CAROTENE = [1, 0.985, 0.88]; // žlutavý nádech (karoten, bilirubin), bez něj je kůže moc růžová    // odkysličená krev (namodralé kruhy pod očima, modřiny)
 
@@ -179,7 +179,7 @@ function paint(part, o) {
     let cav = 1;
     if (Wm) {
       const g = wF * c(Wm[0], 0) + wE * c(Wm[0], 1) + wM * c(Wm[0], 2) + eR * c(Wm[1], 0) + eF * c(Wm[1], 1) + eS * c(Wm[1], 2);
-      if (g > 0) { hgt[i] -= WRINKLE_DEPTH * g; cav = 1 - 0.16 * Math.min(1, g); rgh += 0.05 * Math.min(1, g); }
+      if (g > 0) { const gc = Math.min(1, g); hgt[i] -= WRINKLE_DEPTH * g; cav = 1 - 0.08 * gc; rgh += 0.04 * gc; }
     }
     for (let k = 0; k < 3; k++) {
       let v = cav * W[k] * CAROTENE[k] * Math.exp(-((m / (1 + MSAT * m)) * SM[k] + MGREY * m + h * SH[k] + d * SD[k])) * lum;
