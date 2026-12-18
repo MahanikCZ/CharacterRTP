@@ -19,6 +19,9 @@ import { setFaceRequester, storeFace, faceFailed } from './face/parts.js';
 import GnmWorker from './face/gnm.worker.js?worker&inline';
 import gnmBinUrl from './assets/gnm_head.bin?url';
 import { setGnmRequester, setGnmTopology, storeGnm, gnmFailed, GNM_FEATURE_DEFAULTS } from './face/gnmparts.js';
+import mhBodyUrl from './assets/mh_body.bin?url';
+import { setBodyData } from './body/body.js';
+import { setBodyLoader } from './body/charparts.js';
 
 // Lebka: binární data jsou vložená přímo v kódu (base64), takže fungují
 // v aplikaci i v náhledu bez stahování souborů.
@@ -36,7 +39,8 @@ const state = {
   lib: { open: false, item: 'tibia', lengthCm: 42.3, thick: 1, side: 'L', rings: 'on', level: 12, profile: 'male', jawDeg: 0, marks: 'on',
     skSex: 1, skAge: 25, skPop: 'eu', skBrow: 0, skChin: 0, skJaw: 0,
     fcSex: 1, fcAge: 30, fcBmi: 23, fcPop: 'eu', fcView: 'skin',
-    gnSex: 1, gnAge: 30, gnBmi: 23, gnPop: 'eu', gnEth: 'auto', ...GNM_FEATURE_DEFAULTS, gnExpr: 'none', gnExprAmt: 100, gnView: 'skin', gnIris: '#5a7a95', gnPupil: 0, gnMissing: [] },
+    gnSex: 1, gnAge: 30, gnBmi: 23, gnPop: 'eu', gnEth: 'auto', ...GNM_FEATURE_DEFAULTS, gnExpr: 'none', gnExprAmt: 100, gnView: 'skin', gnIris: '#5a7a95', gnPupil: 0, gnMissing: [],
+    chHeight: 178, chMuscle: 0.5, chLegs: 1, chArms: 1, chCup: 0.5, chFirm: 0.5, chBrVol: 0, chBrDist: 0, chBrPoint: 0, chBrTrans: 0 },
   exp: { view: 'parts', wire: 'on', cellMm: 5, blendCm: 1, content: 'mesh', format: 'glb' },
 };
 function loadPreset(id) {
@@ -120,6 +124,7 @@ let remeshed = null; // { version, key, mesh } poslední spočtená síť
 const libModel = () => library.find((m) => m.id === state.lib.item);
 
 function rebuild() {
+  const wasEmpty = currentParts.length === 0;
   if (state.lib.open) {
     // Knihovna: jen jeden procedurální model, stojí svisle nad mřížkou.
     currentParts = libModel().build(state.lib);
@@ -129,6 +134,7 @@ function rebuild() {
   version++;
   if (state.exp.view === 'mesh') requestRemesh();
   display();
+  if (wasEmpty && currentParts.length) frameModel(); // postava se dopočítala až teď
 }
 
 /** Překreslí náhled: kostru z primitiv, nebo spojené tělo (síť čtyřúhelníků). */
@@ -139,7 +145,7 @@ function display() {
   const parts = showMesh ? [remeshed.mesh] : currentParts.map((p) => (p.viewMesh === undefined ? p : p.viewMesh)).filter(Boolean);
   view.geometry.dispose();
   edges.geometry.dispose();
-  view.geometry = mergeGeometries(parts.map(coloredGeometry));
+  view.geometry = parts.length ? mergeGeometries(parts.map(coloredGeometry)) : new THREE.BufferGeometry();
   // Hrany: u kostry jen u kvádrů, u sítě všechny (aby byly vidět čtyřúhelníky).
   const own = state.lib.open && libModel().ownMesh; // hlava s obličejem: vlastní síť čtyřúhelníků
   const lined = showMesh || own ? (state.exp.wire === 'on' ? parts.filter((p) => !p.helper) : []) : parts.filter((p) => !p.smooth);
@@ -153,6 +159,7 @@ function display() {
   }
   view.geometry.computeBoundingBox();
   bounds.copy(view.geometry.boundingBox);
+  if (bounds.isEmpty()) bounds.set(new THREE.Vector3(-0.3, 0, -0.3), new THREE.Vector3(0.3, 1.8, 0.3)); // model se ještě počítá
   grid.position.y = bounds.min.y - 0.001;
 
   const size = bounds.getSize(new THREE.Vector3());
@@ -455,7 +462,7 @@ async function runExport(format) {
     // V knihovně se exportuje jen prohlížený model pod svým názvem.
     const label = state.lib.open ? (currentParts.length === 1 ? currentParts[0].name : libModel().name.split(' ')[0].normalize('NFD').replace(/[\u0300-\u036f]/g, '')) : 'Postava';
     let parts = currentParts.filter((p) => !p.helper); // kontrolní body se neexportují
-    if (state.lib.open && libModel().ownMesh && !parts.some((p) => p.name === 'Hlava')) {
+    if (state.lib.open && libModel().ownMesh && !parts.some((p) => p.name === 'Hlava' || p.name === 'Telo')) {
       say('Obličej se ještě počítá, zkus export za chvíli.');
       return;
     }
@@ -586,7 +593,7 @@ for (const sp of document.querySelectorAll('.splitter')) {
       busy = false;
       if (d.type === 'error') { gnmFailed(d.key); say(`Hlava GNM se nepovedla: ${d.error}`); } else storeGnm(d.key, d.head);
       if (queued) { const q = queued; queued = null; run(q); }
-      if (d.type !== 'error' && state.lib.open && libModel().id === 'gnm') { rebuild(); say(queued || busy ? 'Napasovávám hlavu na lebku…' : 'Hlava je hotová'); }
+      if (d.type !== 'error' && state.lib.open && ['gnm', 'postava'].includes(libModel().id)) { rebuild(); say(queued || busy ? 'Napasovávám hlavu na lebku…' : 'Hlava je hotová'); }
     };
     say('Napasovávám hlavu na lebku…');
     gw.postMessage({ type: 'fit', key, G, opts });
@@ -597,6 +604,15 @@ for (const sp of document.querySelectorAll('.splitter')) {
     queued = { key, G, opts };
   });
 }
+
+// ---------- Data těla (MakeHuman, asi 9 MB) se načtou, až je postava potřeba ----------
+setBodyLoader(() => {
+  say('Načítám data těla…');
+  fetch(new URL(mhBodyUrl, location.href).href)
+    .then((r) => { if (!r.ok) throw new Error(`data těla: ${r.status}`); return r.arrayBuffer(); })
+    .then((b) => { setBodyData(b); if (state.lib.open && libModel().id === 'postava') { rebuild(); frameModel(); } say('Data těla načtena'); })
+    .catch((e) => say(`Data těla se nenačetla: ${e.message}`));
+});
 
 // ---------- Start ----------
 renderSectionList();

@@ -268,3 +268,4 @@ ramenní klouby o 2,5 cm vpředu (klíční kost mířila moc dozadu), lopatky o
 ## Třetí strany
 
 - Hlava GNM: model GNM Head od Googlu (https://github.com/google/GNM), licence Apache 2.0, viz `src/assets/GNM-LICENSE.txt`. Data `src/assets/gnm_head.bin` vyrábí `tools/face/gnm/build_asset.py`.
+- Tělo postavy: základní síť, tvarové cíle (pohlaví, věk, svaly, váha, prsa), kostra ve stylu Mixamo a váhy kůže z MakeHumanu / MPFB2 (https://github.com/makehumancommunity/mpfb2), licence CC0 1.0. Data `src/assets/mh_body.bin` vyrábí `tools/body/build_body_asset.py` (zdroj dat: balíček Anny od NAVER LABS, Apache 2.0; jeho data pro SMPL nepoužíváme). Míchání tvarů v `src/body/body.js` napodobuje MakeHuman a Anny, sešití krku s hlavou GNM je v `src/body/character.js`.

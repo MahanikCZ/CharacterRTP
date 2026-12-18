@@ -11,6 +11,20 @@ function exportScene(parts, name) {
   const root = new THREE.Group();
   root.name = name;
   const material = new THREE.MeshStandardMaterial({ name: 'Material', color: 0xb8bec9, roughness: 0.6 });
+  // Kostra (postava s kůží): jedna sdílená pro všechny díly s part.skin.
+  let skeleton = null;
+  const skinned = parts.find((p) => p.skin);
+  if (skinned) {
+    const defs = skinned.skin.bones;
+    const bones = defs.map((b) => { const o = new THREE.Bone(); o.name = b.name; return o; });
+    defs.forEach((b, i) => {
+      const ph = b.parent >= 0 ? defs[b.parent].head : [0, 0, 0];
+      bones[i].position.set(b.head[0] - ph[0], b.head[1] - ph[1], b.head[2] - ph[2]);
+      (b.parent >= 0 ? bones[b.parent] : root).add(bones[i]);
+    });
+    root.updateMatrixWorld(true);
+    skeleton = new THREE.Skeleton(bones);
+  }
   for (const part of parts) {
     const geo = part.toBufferGeometry();
     // Tvary mimiky (shape keys / blend shapes v Godotu): posuny vrcholů dílu.
@@ -19,7 +33,12 @@ function exportScene(parts, name) {
       geo.morphTargetsRelative = true;
     }
     const mat = part.color ? new THREE.MeshStandardMaterial({ name: `Material_${part.name}`, color: new THREE.Color(...part.color), roughness: 0.6 }) : material;
-    const obj = new THREE.Mesh(geo, mat);
+    let obj;
+    if (part.skin && skeleton) {
+      geo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(part.skin.index, 4));
+      geo.setAttribute('skinWeight', new THREE.Float32BufferAttribute(part.skin.weight, 4));
+      obj = new THREE.SkinnedMesh(geo, mat);
+    } else obj = new THREE.Mesh(geo, mat);
     obj.name = part.name;
     if (part.morphs?.length) obj.updateMorphTargets();
     if (part.pivot) {
@@ -29,6 +48,7 @@ function exportScene(parts, name) {
       geo.translate(-part.pivot.center[0], -part.pivot.center[1], -part.pivot.center[2]);
       grp.add(obj);
     } else root.add(obj);
+    if (obj.isSkinnedMesh) { obj.updateMatrixWorld(true); obj.bind(skeleton, obj.matrixWorld); }
   }
   scene.add(root);
   return scene;

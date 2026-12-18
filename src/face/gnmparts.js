@@ -39,7 +39,7 @@ export const TEETH_ROWS = [
   [18, 17, 16, 15, 14, 13, 12, 11, 21, 22, 23, 24, 25, 26, 27, 28],
   [48, 47, 46, 45, 44, 43, 42, 41, 31, 32, 33, 34, 35, 36, 37, 38],
 ];
-const hexRgb = (h) => [1, 3, 5].map((i) => (parseInt(h.slice(i, i + 2), 16) / 255) ** 2.2); // sRGB → lineární
+export const hexRgb = (h) => [1, 3, 5].map((i) => (parseInt(h.slice(i, i + 2), 16) / 255) ** 2.2); // sRGB → lineární
 
 const ETH_OPTIONS = [
   { value: 'auto', label: 'Podle lebky' }, { value: 'WHITE', label: 'Evropské' }, { value: 'BLACK', label: 'Africké' },
@@ -96,7 +96,7 @@ export function gnmFor(lib) {
   return null;
 }
 
-const COLORS = {
+export const COLORS = {
   skin: { WHITE: [0.85, 0.66, 0.56], BLACK: [0.45, 0.29, 0.21], ASIAN: [0.84, 0.67, 0.52], MIDDLE_EASTERN: [0.73, 0.53, 0.40] },
   sclera: [0.93, 0.92, 0.89], cornea: null, iris: [0.36, 0.48, 0.58], pupil: [0.06, 0.06, 0.06],
   teeth: [0.94, 0.91, 0.85], gums: [0.71, 0.35, 0.35], tongue: [0.72, 0.38, 0.42],
@@ -185,3 +185,4 @@ export function gnmInfo(head, lib) {
 }
 
 export const gnmEthOptions = ETH_OPTIONS;
+export const gnmTopo = () => topo;
