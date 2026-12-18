@@ -9,7 +9,6 @@ import { PRESETS } from '../anatomy.js';
 import { skullParts, skullGeometry, skullReady } from '../bones/skull.js';
 import { POPULATIONS, MEASURES } from '../bones/skullvariant.js';
 import { faceParts, faceInfo, faceFor } from '../face/parts.js';
-import { characterParts, characterInfo } from '../body/charparts.js';
 import { gnmParts, gnmInfo, gnmFor, EXPRESSION_LABELS, gnmEthOptions, GNM_FEATURES, TEETH_ROWS } from '../face/gnmparts.js';
 
 const popOptions = Object.entries(POPULATIONS).map(([value, p]) => ({ value, label: p.label }));
@@ -23,6 +22,10 @@ export const sections = [
   {
     id: 'global', name: 'Celkové', props: [
       { key: 'preset', label: 'Postava', type: 'select', store: 'state', options: 'presets' },
+      { key: 'show', label: 'Zobrazit', type: 'select', store: 'state', options: [
+        { value: 'skeleton', label: 'Kostra' },
+        { value: 'skin', label: 'Kůže: tělo + hlava s mimikou (kostra pro Godot)' },
+      ] },
       { key: 'pose', label: 'Postoj', type: 'select', store: 'state', options: [{ value: 'T', label: 'T-pose (paže vodorovně)' }, { value: 'A', label: 'A-pose (paže 45° dolů)' }] },
       { key: 'heightCm', label: 'Výška postavy', unit: 'cm', step: 0.1 },
       { key: 'jointScale', label: 'Tloušťka kloubů a kostí', unit: '×', step: 0.01 },
@@ -77,6 +80,41 @@ export const sections = [
       { key: 'shinThighRatio', label: 'Poměr bérec / stehno', unit: '×', step: 0.01 },
       { key: 'foot', label: 'Chodidlo (délka)', base: 'H' },
       { key: 'bigToe', label: 'Délka prstů (palec nohy)', base: 'CH' },
+    ],
+  },
+  {
+    id: 'body', name: 'Tělo (kůže)', props: [
+      { key: 'gnBmi', label: 'Postava (BMI: 17 hubená, 22 normální, 30+ obézní)', unit: 'BMI', min: 16, max: 38, step: 0.5, store: 'lib' },
+      { key: 'chMuscle', label: 'Svaly (0 slabé, 0,5 průměr, 1 sportovec)', unit: '0–1', min: 0, max: 1.3, step: 0.05, store: 'lib' },
+      { key: 'chCup', label: 'Ňadra: velikost (jen u žen; nad 1 extrémně velká, nad 1,5 se uprostřed prolínají)', unit: '×', min: 0, max: 2, step: 0.05, store: 'lib' },
+      { key: 'chFirm', label: 'Ňadra: pevnost', unit: '0–1', min: 0, max: 1, step: 0.05, store: 'lib' },
+      { key: 'chBrVol', label: 'Ňadra: výška posazení (− níž, + výš)', unit: '×', min: -1, max: 1, step: 0.05, store: 'lib' },
+      { key: 'chBrDist', label: 'Ňadra: rozestup', unit: '×', min: -1, max: 1, step: 0.05, store: 'lib' },
+      { key: 'chBrPoint', label: 'Ňadra: špičatost', unit: '×', min: -1, max: 1, step: 0.05, store: 'lib' },
+      { key: 'chBrTrans', label: 'Ňadra: posun nahoru a dolů', unit: '×', min: -1, max: 1, step: 0.05, store: 'lib' },
+      { key: 'chBraLift', label: 'Podprsenka: zvednutí ňader', unit: '0–1', min: 0, max: 1, step: 0.05, store: 'lib' },
+      { key: 'chBraPush', label: 'Podprsenka: stažení k sobě (push-up)', unit: '0–1', min: 0, max: 1, step: 0.05, store: 'lib' },
+      { key: 'chBraView', label: 'Náhled ňader', type: 'select', store: 'lib', options: [
+        { value: 'off', label: 'Volně (bez podprsenky)' }, { value: 'on', label: 'V podprsence' }] },
+      { key: 'chButt', label: 'Zadek: velikost (− menší, + větší)', unit: '×', min: -1, max: 1.5, step: 0.05, store: 'lib' },
+      { key: 'chHipW', label: 'Boky: šířka', unit: '×', min: -1, max: 1.5, step: 0.05, store: 'lib' },
+      { key: 'chHipD', label: 'Boky: hloubka (předozadní)', unit: '×', min: -1, max: 1.5, step: 0.05, store: 'lib' },
+      { key: 'chHipH', label: 'Boky: výška', unit: '×', min: -1, max: 1, step: 0.05, store: 'lib' },
+      { key: 'chWaist', label: 'Pas: posazení (− níž, + výš)', unit: '×', min: -1, max: 1, step: 0.05, store: 'lib' },
+      { key: 'chBelly', label: 'Břicho: vystouplé / těhotenství', unit: '×', min: -1, max: 1.3, step: 0.05, store: 'lib' },
+      { key: 'chTone', label: 'Břicho: pevnost (− povislé, + ploché)', unit: '×', min: -1, max: 1, step: 0.05, store: 'lib' },
+    ],
+  },
+  {
+    id: 'face', name: 'Obličej a mimika', props: [
+      { key: 'gnEth', label: 'Rysy měkkých tkání obličeje', type: 'select', store: 'lib', options: gnmEthOptions },
+      ...GNM_FEATURES.map((f) => ({ key: f.key, label: f.label, unit: '×', min: -1.5, max: 1.5, step: 0.05, store: 'lib' })),
+      { key: 'gnIris', label: 'Barva duhovky', type: 'color', store: 'lib' },
+      { key: 'gnPupil', label: 'Velikost zornic (− úzké, + široké)', unit: '×', min: -1, max: 1.5, step: 0.05, store: 'lib' },
+      { key: 'gnMissing', label: 'Zuby (klikni na zub a vyndáš ho, horní řada = horní čelist)', type: 'teeth', rows: TEETH_ROWS, store: 'lib' },
+      { key: 'gnExpr', label: 'Mimika a fonémy (náhled)', type: 'select', store: 'lib', options: [{ value: 'none', label: 'Neutrální' },
+        ...Object.entries(EXPRESSION_LABELS).map(([value, label]) => ({ value, label }))] },
+      { key: 'gnExprAmt', label: 'Síla mimiky', unit: '%', min: 0, max: 150, step: 5, store: 'lib' },
     ],
   },
   {
@@ -390,50 +428,6 @@ export const library = [
         { value: 'half', label: 'Polovina hlavy a lebka' },
         { value: 'mouth', label: 'Jen zuby, jazyk a oči' },
       ] },
-    ],
-    exportProps: exportProps.filter((p) => p.key === 'format' || p.type === 'button'),
-  },
-  {
-    id: 'postava', name: 'Postava (tělo + hlava GNM, kostra pro Godot)', lengthCm: 100,
-    // Tělo z MakeHumanu (CC0) a hlava GNM napasovaná na lebku, sešité v krku do
-    // jedné sítě kůže. Kostra jako Mixamo (+ oči), mimika jako u samotné hlavy.
-    ownMesh: true,
-    build: (lib) => characterParts(lib).parts,
-    info: (parts, lib) => characterInfo(lib),
-    props: [
-      { key: 'gnSex', label: 'Pohlaví (0 žena, 1 muž)', unit: '0–1', min: 0, max: 1, step: 0.05, store: 'lib' },
-      { key: 'gnAge', label: 'Věk', unit: 'roky', min: 18, max: 80, step: 1, store: 'lib' },
-      { key: 'chHeight', label: 'Výška postavy', unit: 'cm', min: 140, max: 210, step: 0.5, store: 'lib' },
-      { key: 'gnBmi', label: 'Postava (BMI: 17 hubená, 22 normální, 30+ obézní)', unit: 'BMI', min: 16, max: 38, step: 0.5, store: 'lib' },
-      { key: 'chMuscle', label: 'Svaly (0 slabé, 0,5 průměr, 1 sportovec)', unit: '0–1', min: 0, max: 1.3, step: 0.05, store: 'lib' },
-      { key: 'chLegs', label: 'Délka nohou', unit: '×', min: 0.85, max: 1.15, step: 0.01, store: 'lib' },
-      { key: 'chArms', label: 'Délka paží', unit: '×', min: 0.85, max: 1.15, step: 0.01, store: 'lib' },
-      { key: 'chCup', label: 'Ňadra: velikost (jen u žen; nad 1 extrémně velká, nad 1,5 se uprostřed prolínají)', unit: '×', min: 0, max: 2, step: 0.05, store: 'lib' },
-      { key: 'chFirm', label: 'Ňadra: pevnost', unit: '0–1', min: 0, max: 1, step: 0.05, store: 'lib' },
-      { key: 'chBrVol', label: 'Ňadra: výška posazení (− níž, + výš)', unit: '×', min: -1, max: 1, step: 0.05, store: 'lib' },
-      { key: 'chBrDist', label: 'Ňadra: rozestup', unit: '×', min: -1, max: 1, step: 0.05, store: 'lib' },
-      { key: 'chBrPoint', label: 'Ňadra: špičatost', unit: '×', min: -1, max: 1, step: 0.05, store: 'lib' },
-      { key: 'chBrTrans', label: 'Ňadra: posun nahoru a dolů', unit: '×', min: -1, max: 1, step: 0.05, store: 'lib' },
-      { key: 'chBraLift', label: 'Podprsenka: zvednutí ňader', unit: '0–1', min: 0, max: 1, step: 0.05, store: 'lib' },
-      { key: 'chBraPush', label: 'Podprsenka: stažení k sobě (push-up)', unit: '0–1', min: 0, max: 1, step: 0.05, store: 'lib' },
-      { key: 'chBraView', label: 'Náhled ňader', type: 'select', store: 'lib', options: [
-        { value: 'off', label: 'Volně (bez podprsenky)' }, { value: 'on', label: 'V podprsence' }] },
-      { key: 'chButt', label: 'Zadek: velikost (− menší, + větší)', unit: '×', min: -1, max: 1.5, step: 0.05, store: 'lib' },
-      { key: 'chHipW', label: 'Boky: šířka', unit: '×', min: -1, max: 1.5, step: 0.05, store: 'lib' },
-      { key: 'chHipD', label: 'Boky: hloubka (předozadní)', unit: '×', min: -1, max: 1.5, step: 0.05, store: 'lib' },
-      { key: 'chHipH', label: 'Boky: výška', unit: '×', min: -1, max: 1, step: 0.05, store: 'lib' },
-      { key: 'chWaist', label: 'Pas: posazení (− níž, + výš)', unit: '×', min: -1, max: 1, step: 0.05, store: 'lib' },
-      { key: 'chBelly', label: 'Břicho: vystouplé / těhotenství', unit: '×', min: -1, max: 1.3, step: 0.05, store: 'lib' },
-      { key: 'chTone', label: 'Břicho: pevnost (− povislé, + ploché)', unit: '×', min: -1, max: 1, step: 0.05, store: 'lib' },
-      { key: 'gnPop', label: 'Populace (tvar lebky a těla)', type: 'select', store: 'lib', options: popOptions },
-      { key: 'gnEth', label: 'Rysy měkkých tkání obličeje', type: 'select', store: 'lib', options: gnmEthOptions },
-      ...GNM_FEATURES.map((f) => ({ key: f.key, label: f.label, unit: '×', min: -1.5, max: 1.5, step: 0.05, store: 'lib' })),
-      { key: 'gnIris', label: 'Barva duhovky', type: 'color', store: 'lib' },
-      { key: 'gnPupil', label: 'Velikost zornic (− úzké, + široké)', unit: '×', min: -1, max: 1.5, step: 0.05, store: 'lib' },
-      { key: 'gnMissing', label: 'Zuby (klikni na zub a vyndáš ho, horní řada = horní čelist)', type: 'teeth', rows: TEETH_ROWS, store: 'lib' },
-      { key: 'gnExpr', label: 'Mimika a fonémy (náhled)', type: 'select', store: 'lib', options: [{ value: 'none', label: 'Neutrální' },
-        ...Object.entries(EXPRESSION_LABELS).map(([value, label]) => ({ value, label }))] },
-      { key: 'gnExprAmt', label: 'Síla mimiky', unit: '%', min: 0, max: 150, step: 5, store: 'lib' },
     ],
     exportProps: exportProps.filter((p) => p.key === 'format' || p.type === 'button'),
   },

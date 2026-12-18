@@ -9,6 +9,7 @@ const cache = new Map();
 const pending = new Set();
 let requester = null; // (key, G, opts) → výpočet ve Workeru
 let topo = null, presetNames = [];
+let lastHead = null; // poslední hotová hlava: ukazuje se, dokud se počítá nová (aby náhled neproblikával)
 
 export function setGnmRequester(fn) { requester = fn; }
 export function setGnmTopology(t, names) { topo = t; presetNames = names; }
@@ -16,6 +17,7 @@ export const gnmPresets = () => presetNames;
 export function storeGnm(key, head) {
   pending.delete(key);
   cache.set(key, head);
+  lastHead = head;
   if (cache.size > 6) cache.delete(cache.keys().next().value);
 }
 export const gnmFailed = (key) => pending.delete(key);
@@ -93,7 +95,7 @@ export function gnmFor(lib) {
     const strip = (p) => ({ pos: p.pos, idx: p.idx, grid: p.grid });
     requester(key, { cranium: strip(G.cranium), mandible: strip(G.mandible), inv: G.inv, k: G.k, lm: G.lm }, opts);
   }
-  return null;
+  return lastHead;
 }
 
 export const COLORS = {

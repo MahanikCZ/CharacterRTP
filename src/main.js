@@ -21,7 +21,7 @@ import gnmBinUrl from './assets/gnm_head.bin?url';
 import { setGnmRequester, setGnmTopology, storeGnm, gnmFailed, GNM_FEATURE_DEFAULTS } from './face/gnmparts.js';
 import mhBodyUrl from './assets/mh_body.bin?url';
 import { setBodyData } from './body/body.js';
-import { setBodyLoader } from './body/charparts.js';
+import { setBodyLoader, characterParts } from './body/charparts.js';
 
 // Lebka: binární data jsou vložená přímo v kódu (base64), takže fungují
 // v aplikaci i v náhledu bez stahování souborů.
@@ -33,7 +33,7 @@ import { setBodyLoader } from './body/charparts.js';
 
 // ---------- Stav aplikace ----------
 const state = {
-  selected: 'global', preset: 'male', pose: 'T', tibia: 'organic', skullPop: 'eu', values: {},
+  selected: 'global', preset: 'male', show: 'skeleton', pose: 'T', tibia: 'organic', skullPop: 'eu', values: {},
   // Nastavení retopologie a exportu (nemění se s presetem).
   // Knihovna procedurálních modelů (ikona knížky).
   lib: { open: false, item: 'tibia', lengthCm: 42.3, thick: 1, side: 'L', rings: 'on', level: 12, profile: 'male', jawDeg: 0, marks: 'on',
@@ -122,17 +122,31 @@ let version = 0; // zvyšuje se při každé změně postavy
 let remeshed = null; // { version, key, mesh } poslední spočtená síť
 
 const libModel = () => library.find((m) => m.id === state.lib.item);
+/** Hlavní panel ukazuje kůži (tělo + hlava GNM) místo kostry z primitiv. */
+const skinMode = () => !state.lib.open && state.show === 'skin';
+/** Nastavení kůže: výška, pohlaví, věk a populace z kostry, zbytek z posuvníků těla a obličeje. */
+function skinSettings() {
+  const v = state.values, d = PRESETS[state.preset].values;
+  return {
+    ...state.lib, gnSex: v.skullSex, gnAge: Math.max(18, Math.round(v.skullAge)), gnPop: state.skullPop,
+    chHeight: v.heightCm, chLegs: v.hipHeight / d.hipHeight, chArms: (v.upperArm + v.forearm) / (d.upperArm + d.forearm),
+  };
+}
+/** Má se vlastní síť (ne retopologie) ukazovat a exportovat? */
+const ownMeshMode = () => (state.lib.open && libModel().ownMesh) || skinMode();
 
 function rebuild() {
   const wasEmpty = currentParts.length === 0;
   if (state.lib.open) {
     // Knihovna: jen jeden procedurální model, stojí svisle nad mřížkou.
     currentParts = libModel().build(state.lib);
+  } else if (skinMode()) {
+    currentParts = characterParts(skinSettings()).parts;
   } else {
     currentParts = buildSkeleton(state.preset, state.pose, state.values, { tibia: state.tibia, skullPop: state.skullPop });
   }
   version++;
-  if (state.exp.view === 'mesh') requestRemesh();
+  if (state.exp.view === 'mesh' && !ownMeshMode()) requestRemesh();
   display();
   if (wasEmpty && currentParts.length) frameModel(); // postava se dopočítala až teď
 }
@@ -140,14 +154,14 @@ function rebuild() {
 /** Překreslí náhled: kostru z primitiv, nebo spojené tělo (síť čtyřúhelníků). */
 function display() {
   // Síť ukážeme jen pokud patří ke stejnému režimu (postava / knihovna).
-  const showMesh = state.exp.view === 'mesh' && remeshed && remeshed.lib === state.lib.open && !(state.lib.open && libModel().ownMesh);
+  const showMesh = state.exp.view === 'mesh' && remeshed && remeshed.lib === state.lib.open && !ownMeshMode();
   // viewMesh: díl se v náhledu ukáže jinak (null = skrytý), exportuje se celý.
   const parts = showMesh ? [remeshed.mesh] : currentParts.map((p) => (p.viewMesh === undefined ? p : p.viewMesh)).filter(Boolean);
   view.geometry.dispose();
   edges.geometry.dispose();
   view.geometry = parts.length ? mergeGeometries(parts.map(coloredGeometry)) : new THREE.BufferGeometry();
   // Hrany: u kostry jen u kvádrů, u sítě všechny (aby byly vidět čtyřúhelníky).
-  const own = state.lib.open && libModel().ownMesh; // hlava s obličejem: vlastní síť čtyřúhelníků
+  const own = ownMeshMode(); // hlava s obličejem: vlastní síť čtyřúhelníků
   const lined = showMesh || own ? (state.exp.wire === 'on' ? parts.filter((p) => !p.helper) : []) : parts.filter((p) => !p.smooth);
   edges.geometry = lined.length ? mergeGeometries(lined.map((p) => p.toEdgesGeometry())) : new THREE.BufferGeometry();
   edges.material = showMesh || own ? wireMaterial : edgeMaterial;
@@ -196,6 +210,7 @@ function infoText() {
 
 /** Spočítá síť pro aktuální postavu. Vrací Promise s výsledkem. */
 function computeRemesh() {
+  if (ownMeshMode()) return Promise.reject(new Error('Kůže má vlastní síť, retopologie se nepočítá.'));
   if (isFresh()) return Promise.resolve(remeshed);
   if (job && job.version === version && job.key === remeshKey()) return job.promise;
   return new Promise((resolve, reject) => {
@@ -382,6 +397,7 @@ function renderProps() {
       sel.value = store[p.key];
       sel.addEventListener('change', () => {
         if (p.key === 'preset') { loadPreset(sel.value); renderProps(); } else store[p.key] = p.number ? Number(sel.value) : sel.value;
+        if (p.key === 'show') state.exp.wire = sel.value === 'skin' ? 'off' : 'on'; // hustá síť kůže by s hranami zčernala
         if (p.store === 'lib') { rebuild(); if (p.key === 'level') frameModel(); return; }
         if (p.store === 'exp') {
           if (p.key === 'view' && sel.value === 'mesh') computeRemesh().catch(() => {});
@@ -462,11 +478,11 @@ async function runExport(format) {
     // V knihovně se exportuje jen prohlížený model pod svým názvem.
     const label = state.lib.open ? (currentParts.length === 1 ? currentParts[0].name : libModel().name.split(' ')[0].normalize('NFD').replace(/[\u0300-\u036f]/g, '')) : 'Postava';
     let parts = currentParts.filter((p) => !p.helper); // kontrolní body se neexportují
-    if (state.lib.open && libModel().ownMesh && !parts.some((p) => p.name === 'Hlava' || p.name === 'Telo')) {
+    if (ownMeshMode() && !parts.some((p) => p.name === 'Hlava' || p.name === 'Telo')) {
       say('Obličej se ještě počítá, zkus export za chvíli.');
       return;
     }
-    if (state.exp.content === 'mesh' && !(state.lib.open && libModel().ownMesh)) {
+    if (state.exp.content === 'mesh' && !ownMeshMode()) {
       const mesh = (await computeRemesh()).mesh;
       mesh.name = label;
       parts = [mesh];
@@ -593,7 +609,7 @@ for (const sp of document.querySelectorAll('.splitter')) {
       busy = false;
       if (d.type === 'error') { gnmFailed(d.key); say(`Hlava GNM se nepovedla: ${d.error}`); } else storeGnm(d.key, d.head);
       if (queued) { const q = queued; queued = null; run(q); }
-      if (d.type !== 'error' && state.lib.open && ['gnm', 'postava'].includes(libModel().id)) { rebuild(); say(queued || busy ? 'Napasovávám hlavu na lebku…' : 'Hlava je hotová'); }
+      if (d.type !== 'error' && ((state.lib.open && libModel().id === 'gnm') || skinMode())) { rebuild(); say(queued || busy ? 'Napasovávám hlavu na lebku…' : 'Hlava je hotová'); }
     };
     say('Napasovávám hlavu na lebku…');
     gw.postMessage({ type: 'fit', key, G, opts });
@@ -610,7 +626,7 @@ setBodyLoader(() => {
   say('Načítám data těla…');
   fetch(new URL(mhBodyUrl, location.href).href)
     .then((r) => { if (!r.ok) throw new Error(`data těla: ${r.status}`); return r.arrayBuffer(); })
-    .then((b) => { setBodyData(b); if (state.lib.open && libModel().id === 'postava') { rebuild(); frameModel(); } say('Data těla načtena'); })
+    .then((b) => { setBodyData(b); if (skinMode()) { rebuild(); frameModel(); } say('Data těla načtena'); })
     .catch((e) => say(`Data těla se nenačetla: ${e.message}`));
 });
 
