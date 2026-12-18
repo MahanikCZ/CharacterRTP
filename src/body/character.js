@@ -13,7 +13,11 @@
 //     kostem očí, zuby, dásně a jazyk kosti hlavy.
 // Jednotky uvnitř: mm (osa Y nahoru, postava se dívá k +Z).
 import { bodyData, bodyMesh, joints, retarget, braDelta, maskOf } from './body.js';
-import { refinePlan, refineAttr } from './refine.js';
+import { refinePlan, refineAttr, refineCornerUV, refineFaceAttr } from './refine.js';
+
+let gnmUV = null; // Float32Array [quad][roh][u, v] z tools/face/gnm/build_skin_maps.py
+export function setGnmUV(buf) { gnmUV = new Float32Array(buf); }
+export const gnmUVReady = () => gnmUV !== null;
 
 const KG = 18; // kruh hran hlavy GNM (počítáno od spodního okraje krku)
 const CHIN_GNM = 12342, CHIN_MH = 5225; // spodek brady uprostřed (pevná topologie obou sítí)
@@ -163,10 +167,18 @@ export function buildCharacter(o, head, topo) {
   const pos = [], bmap = new Int32Array(D.V).fill(-1), gmap = new Int32Array(NV).fill(-1);
   const faces = [];
   const bv = (v) => { if (bmap[v] < 0) { bmap[v] = pos.length / 3; pos.push(P[3 * v], P[3 * v + 1], P[3 * v + 2]); } return bmap[v]; };
-  for (let f = 0; f < nQ; f++) if (!gone[f]) faces.push([0, 1, 2, 3].map((k) => bv(quads[4 * f + k])));
+  // UV po rozích ploch a materiál (0 kůže těla, 1 kůže hlavy)
+  const uvs = [], mats = [];
+  const buv = (f, k) => { const i = D.quadUV[4 * f + k]; return [D.uv[2 * i], D.uv[2 * i + 1]]; };
+  for (let f = 0; f < nQ; f++) if (!gone[f]) { faces.push([0, 1, 2, 3].map((k) => bv(quads[4 * f + k]))); uvs.push([0, 1, 2, 3].map((k) => buv(f, k))); mats.push(0); }
   const nBody = pos.length / 3;
   const gv = (v) => { if (gmap[v] < 0) { gmap[v] = pos.length / 3; pos.push(HP[3 * v], HP[3 * v + 1], HP[3 * v + 2]); } return gmap[v]; };
-  for (const q of topo.groups.skin) if (q.every((v) => N.level.get(v) >= KG)) faces.push(q.map(gv));
+  topo.groups.skin.forEach((q, j) => {
+    if (!q.every((v) => N.level.get(v) >= KG)) return;
+    faces.push(q.map(gv)); mats.push(1);
+    const qi = topo.quadIndex.skin[j];
+    uvs.push([0, 1, 2, 3].map((k) => (gnmUV ? [gnmUV[(4 * qi + k) * 2], gnmUV[(4 * qi + k) * 2 + 1]] : [0, 0])));
+  });
   // šev: dvě smyčky (tělo dole, hlava nahoře) spárované podle úhlu kolem krku
   const cB = loopCenter(P, ringB);
   const ang = (PP, v, c) => { let a = Math.atan2(PP[3 * v] - c[0], PP[3 * v + 2] - c[1]); return a < 0 ? a + 2 * Math.PI : a; };
@@ -189,7 +201,28 @@ export function buildCharacter(o, head, topo) {
     return n[0] * (p[0][0] - cB[0]) + n[2] * (p[0][2] - cB[1]);
   };
   const flip = seam.reduce((acc, f) => acc + Math.sign(tn(f)), 0) < 0;
-  for (const f of seam) faces.push(flip ? [f[0], f[2], f[1]] : f);
+  // UV švu (patří k tělu): vrcholy těla mají své UV, vrcholy hlavy dostanou UV
+  // z odstraněné smyčky krku těla nad švem (podle úhlu kolem krku)
+  const vUV = new Map();
+  for (let f = 0; f < nQ; f++) for (let k = 0; k < 4; k++) { const v = quads[4 * f + k]; if (!vUV.has(v)) vUV.set(v, buv(f, k)); }
+  const upper = D.neck[li + 1] ?? ringB, cU = loopCenter(P, upper);
+  const upts = upper.map((v) => ({ a: ang(P, v, cU), uv: vUV.get(v) })).sort((x, y) => x.a - y.a);
+  const uvAt = (a) => {
+    const n = upts.length; let i = upts.findIndex((p) => p.a > a); if (i < 0) i = n;
+    const p0 = upts[(i - 1 + n) % n], p1 = upts[i % n];
+    let a0 = p0.a, a1 = p1.a; if (i === 0) a0 -= 2 * Math.PI; if (i === n) a1 += 2 * Math.PI;
+    const t2 = a1 > a0 ? (a - a0) / (a1 - a0) : 0;
+    // na švu UV (skok souřadnic) raději bližší bod
+    if (Math.abs(p1.uv[0] - p0.uv[0]) > 0.1) return (t2 < 0.5 ? p0 : p1).uv;
+    return [p0.uv[0] + t2 * (p1.uv[0] - p0.uv[0]), p0.uv[1] + t2 * (p1.uv[1] - p0.uv[1])];
+  };
+  const bodyOf = new Map(); ringB.forEach((v) => bodyOf.set(bmap[v], v));
+  const headOf = new Map(); ringG.forEach((v) => headOf.set(gmap[v], v));
+  for (const f of seam) {
+    const g = flip ? [f[0], f[2], f[1]] : f;
+    faces.push(g); mats.push(0);
+    uvs.push(g.map((v) => (bodyOf.has(v) ? vUV.get(bodyOf.get(v)) : uvAt(ang(HP, headOf.get(v), cU)))));
+  }
 
   // ---- vyhlazení švu: obě smyčky a jejich sousedé (pár kroků Laplaceova vyhlazení) ----
   {
@@ -295,7 +328,7 @@ export function buildCharacter(o, head, topo) {
     for (const f of faces) if (f.length === 4 && f.some((v) => vm[v] > 0.02) && f.every(bodyOfMerged)) for (const v of f) if (vm[v] <= 0.02) add.push(v);
     for (const v of add) vm[v] = 0.03;
   }
-  let fpos = pos, ffaces = faces, fbra = bra, fsi = skinIndex, fsw = skinWeight;
+  let fpos = pos, ffaces = faces, fbra = bra, fsi = skinIndex, fsw = skinWeight, fuvs = uvs, fmats = mats;
   const levels = o.refine ?? 2;
   for (let level = 0; level < levels; level++) {
     const n0 = fpos.length / 3;
@@ -314,7 +347,10 @@ export function buildCharacter(o, head, topo) {
     plan.rows.forEach((row, r) => mix(n0 + r, row));
     for (const [v, row] of plan.moved) mix(v, row);
     fsi = si; fsw = sw; ffaces = plan.faces;
+    fuvs = refineCornerUV(plan, fuvs); fmats = refineFaceAttr(plan, fmats);
   }
 
-  return { positions: fpos, faces: ffaces, nBody, bra: fbra, skinIndex: fsi, skinWeight: fsw, gmap, bones, headOffset: t, eyes: { L: eyeL, R: eyeR }, scale: s, neckLoop: li, heightMm: Math.max(...pos.filter((_, j) => j % 3 === 1)) };
+  // UV v konvenci glTF (počátek vlevo nahoře): v → 1 − v
+  fuvs = fuvs.map((f) => f.map(([u, v]) => [u, 1 - v]));
+  return { uvs: fuvs, mats: fmats, positions: fpos, faces: ffaces, nBody, bra: fbra, skinIndex: fsi, skinWeight: fsw, gmap, bones, headOffset: t, eyes: { L: eyeL, R: eyeR }, scale: s, neckLoop: li, heightMm: Math.max(...pos.filter((_, j) => j % 3 === 1)) };
 }

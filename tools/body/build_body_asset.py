@@ -23,6 +23,14 @@ def add(name, arr, **meta):
   pad = (-off) % 8
   if pad: blocks.append(b'\0' * pad); off += pad
 add('base', V0.astype(np.float32)); add('quads', np.array(bodyF, np.uint16))
+# UV (MakeHuman): souřadnice vt a pro každý roh čtyřúhelníku těla index do nich
+vt, fuv, grp = [], [], None
+for l in open(R + '/3dobjs/base.obj'):
+  if l.startswith('vt '): vt.append([float(x) for x in l.split()[1:3]])
+  elif l.startswith('g '): grp = l.split()[1]
+  elif l.startswith('f ') and grp == 'body': fuv.append([int(t.split('/')[1]) - 1 for t in l.split()[1:]])
+assert len(fuv) == len(bodyF)
+add('uv', np.array(vt, np.float32)); add('quad_uv', np.array(fuv, np.uint16))
 # targets
 names = sorted(os.path.basename(p)[:-10] for p in glob.glob(R + '/targets/macrodetails/*.target.gz'))
 names = [n for n in names if n.startswith(('universal-', 'african-', 'asian-', 'caucasian-'))]

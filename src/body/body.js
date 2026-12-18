@@ -21,6 +21,7 @@ export function setBodyData(buffer) {
     neck: hdr.meta.neck, headTop: hdr.meta.headTop, eyes: hdr.meta.eyes,
     tIdx: get('t_idx'), tVal: get('t_val'), tStart: get('t_start'), tScale: hdr.t_val.scale,
     skinIndex: get('skin_index'), skinWeight: get('skin_weight'),
+    uv: get('uv'), quadUV: get('quad_uv'),
   };
   D.tByName = new Map(hdr.t_start.names.map((n, i) => [n, i]));
   D.boneIndex = new Map(D.bones.map((b, i) => [b.name, i]));

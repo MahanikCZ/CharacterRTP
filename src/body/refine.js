@@ -53,19 +53,27 @@ export function refinePlan(nV, faces, inRegion) {
     put(v, (n - 3) / n);
     moved.set(v, [...acc]);
   }
-  // nové plochy
-  const out = [];
+  // nové plochy; src[i] = [rodičovská plocha, váhy rohů rodiče pro každý roh] (pro UV po rozích)
+  const out = [], src = [];
+  const one = (n, k) => { const w = new Array(n).fill(0); w[k] = 1; return w; };
+  const half = (n, k) => { const w = new Array(n).fill(0); w[k] = 0.5; w[(k + 1) % n] = 0.5; return w; };
   faces.forEach((f, i) => {
     if (R[i]) {
       const c = fp.get(i), e = f.map((a, k) => ep.get(ek(a, f[(k + 1) % 4])));
-      for (let k = 0; k < 4; k++) out.push([f[k], e[k], c, e[(k + 3) % 4]]);
+      for (let k = 0; k < 4; k++) {
+        out.push([f[k], e[k], c, e[(k + 3) % 4]]);
+        src.push([i, [one(4, k), half(4, k), [0.25, 0.25, 0.25, 0.25], half(4, (k + 3) % 4)]]);
+      }
     } else {
-      const g = [];
-      f.forEach((a, k) => { g.push(a); const m = ep.get(ek(a, f[(k + 1) % f.length])); if (m !== undefined) g.push(m); });
-      out.push(g);
+      const g = [], w = [], n = f.length;
+      f.forEach((a, k) => {
+        g.push(a); w.push(one(n, k));
+        const m = ep.get(ek(a, f[(k + 1) % n])); if (m !== undefined) { g.push(m); w.push(half(n, k)); }
+      });
+      out.push(g); src.push([i, w]);
     }
   });
-  return { faces: out, rows, moved };
+  return { faces: out, rows, moved, src };
 }
 
 /** Použije plán na veličinu po vrcholech (dim složek): vrátí nové pole delší o nové vrcholy. */
@@ -76,3 +84,13 @@ export function refineAttr(plan, arr, dim) {
   for (const [v, row] of plan.moved) for (let c = 0; c < dim; c++) { let a = 0; for (const [u, w] of row) a += w * arr[u * dim + c]; out[v * dim + c] = a; }
   return out;
 }
+
+/** UV po rozích ploch (pole [[u, v], …] pro každou plochu) přepočtené na nové plochy. */
+export function refineCornerUV(plan, uvs) {
+  return plan.src.map(([pf, ws]) => ws.map((w) => {
+    let u = 0, v = 0; w.forEach((x, j) => { if (x) { u += x * uvs[pf][j][0]; v += x * uvs[pf][j][1]; } });
+    return [u, v];
+  }));
+}
+/** Hodnota po plochách (např. materiál) pro nové plochy. */
+export const refineFaceAttr = (plan, arr) => plan.src.map(([pf]) => arr[pf]);

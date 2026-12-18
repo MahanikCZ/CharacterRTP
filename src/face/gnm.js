@@ -319,7 +319,11 @@ export function expressionDeltaFitted(ex, T) {
 
 /** Topologie: čtyřúhelníky podle skupin (kůže, bělmo, rohovka, duhovka, zornice, zuby, dásně, jazyk). */
 export function gnmTopology() {
-  const groups = D.meta.groups.map(() => []);
-  for (let q = 0; q < D.quadGroup.length; q++) groups[D.quadGroup[q]].push([D.quads[4 * q], D.quads[4 * q + 1], D.quads[4 * q + 2], D.quads[4 * q + 3]]);
-  return { groups: Object.fromEntries(D.meta.groups.map((n, i) => [n, groups[i]])), toothId: D.toothId.slice(), vflags: D.vflags.slice() };
+  const groups = D.meta.groups.map(() => []), qidx = D.meta.groups.map(() => []);
+  for (let q = 0; q < D.quadGroup.length; q++) { groups[D.quadGroup[q]].push([D.quads[4 * q], D.quads[4 * q + 1], D.quads[4 * q + 2], D.quads[4 * q + 3]]); qidx[D.quadGroup[q]].push(q); }
+  return {
+    groups: Object.fromEntries(D.meta.groups.map((n, i) => [n, groups[i]])),
+    quadIndex: Object.fromEntries(D.meta.groups.map((n, i) => [n, qidx[i]])), // číslo čtyřúhelníku v GNM (pro UV)
+    toothId: D.toothId.slice(), vflags: D.vflags.slice(),
+  };
 }

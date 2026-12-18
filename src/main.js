@@ -20,6 +20,9 @@ import GnmWorker from './face/gnm.worker.js?worker&inline';
 import gnmBinUrl from './assets/gnm_head.bin?url';
 import { setGnmRequester, setGnmTopology, storeGnm, gnmFailed, GNM_FEATURE_DEFAULTS } from './face/gnmparts.js';
 import mhBodyUrl from './assets/mh_body.bin?url';
+import gnmUvUrl from './assets/gnm_uv.bin?url';
+import { setGnmUV } from './body/character.js';
+import { regionMaterials } from './body/skinpreview.js';
 import { setBodyData } from './body/body.js';
 import { setBodyLoader, characterParts } from './body/charparts.js';
 
@@ -40,7 +43,7 @@ const state = {
     skSex: 1, skAge: 25, skPop: 'eu', skBrow: 0, skChin: 0, skJaw: 0,
     fcSex: 1, fcAge: 30, fcBmi: 23, fcPop: 'eu', fcView: 'skin',
     gnSex: 1, gnAge: 30, gnBmi: 23, gnPop: 'eu', gnEth: 'auto', ...GNM_FEATURE_DEFAULTS, gnExpr: 'none', gnExprAmt: 100, gnView: 'skin', gnIris: '#5a7a95', gnPupil: 0, gnMissing: [],
-    chHeight: 178, chMuscle: 0.5, chLegs: 1, chArms: 1, chCup: 0.5, chFirm: 0.5, chBrVol: 0, chBrDist: 0, chBrPoint: 0, chBrTrans: 0, chBraLift: 0.6, chBraPush: 0.5, chBraView: 'off', chButt: 0, chHipW: 0, chHipD: 0, chHipH: 0, chWaist: 0, chBelly: 0, chTone: 0 },
+    chHeight: 178, chMuscle: 0.5, chLegs: 1, chArms: 1, chCup: 0.5, chFirm: 0.5, chBrVol: 0, chBrDist: 0, chBrPoint: 0, chBrTrans: 0, chBraLift: 0.6, chBraPush: 0.5, chBraView: 'off', chSkinView: 'color', chButt: 0, chHipW: 0, chHipD: 0, chHipH: 0, chWaist: 0, chBelly: 0, chTone: 0 },
   exp: { view: 'parts', wire: 'on', cellMm: 5, blendCm: 1, content: 'mesh', format: 'glb' },
 };
 function loadPreset(id) {
@@ -84,6 +87,7 @@ const DEFAULT_COLOR = new THREE.Color(0xc9ced8);
 /** Geometrie dílu s barvou ve vrcholech (díly bez barvy jsou šedé). */
 function coloredGeometry(p) {
   const g = p.toBufferGeometry();
+  if (g.attributes.uv) { g.deleteAttribute('uv'); g.clearGroups(); } // náhled jednou barvou (spojí se s ostatními díly)
   const n = g.attributes.position.count, c = new Float32Array(n * 3);
   const [r, gg, b] = p.color ?? [DEFAULT_COLOR.r, DEFAULT_COLOR.g, DEFAULT_COLOR.b];
   for (let i = 0; i < n; i++) { c[3 * i] = r; c[3 * i + 1] = gg; c[3 * i + 2] = b; }
@@ -95,7 +99,8 @@ const edgeMaterial = new THREE.LineBasicMaterial({ color: 0x1a1c20 });
 // Hrany sítě: jemné, aby z dálky nezačernily celé tělo.
 const wireMaterial = new THREE.LineBasicMaterial({ color: 0x3a3f4a, transparent: true, opacity: 0.25, depthWrite: false });
 const edges = new THREE.LineSegments(new THREE.BufferGeometry(), edgeMaterial);
-scene.add(view, edges);
+const texView = new THREE.Mesh(new THREE.BufferGeometry(), material);
+scene.add(view, edges, texView);
 const bounds = new THREE.Box3();
 // Obrysy průřezů v knihovně (kreslí se přes model, aby byly vidět i uvnitř).
 const rings = new THREE.LineSegments(new THREE.BufferGeometry(),
@@ -156,7 +161,18 @@ function display() {
   // Síť ukážeme jen pokud patří ke stejnému režimu (postava / knihovna).
   const showMesh = state.exp.view === 'mesh' && remeshed && remeshed.lib === state.lib.open && !ownMeshMode();
   // viewMesh: díl se v náhledu ukáže jinak (null = skrytý), exportuje se celý.
-  const parts = showMesh ? [remeshed.mesh] : currentParts.map((p) => (p.viewMesh === undefined ? p : p.viewMesh)).filter(Boolean);
+  let parts = showMesh ? [remeshed.mesh] : currentParts.map((p) => (p.viewMesh === undefined ? p : p.viewMesh)).filter(Boolean);
+  // kůže s mapami oblastí: zvláštní síť s texturami (zbytek se slije jako dřív)
+  texView.geometry.dispose();
+  texView.geometry = new THREE.BufferGeometry();
+  const textured = skinMode() && state.lib.chSkinView === 'regions' ? parts.find((p) => p.uv) : null;
+  const rm = textured ? regionMaterials(() => display()) : null;
+  if (textured && rm) {
+    texView.geometry = textured.toBufferGeometry();
+    texView.material = rm;
+    parts = parts.filter((p) => p !== textured);
+  }
+  texView.visible = !!(textured && rm);
   view.geometry.dispose();
   edges.geometry.dispose();
   view.geometry = parts.length ? mergeGeometries(parts.map(coloredGeometry)) : new THREE.BufferGeometry();
@@ -173,6 +189,7 @@ function display() {
   }
   view.geometry.computeBoundingBox();
   bounds.copy(view.geometry.boundingBox);
+  if (texView.visible) { texView.geometry.computeBoundingBox(); bounds.union(texView.geometry.boundingBox); }
   if (bounds.isEmpty()) bounds.set(new THREE.Vector3(-0.3, 0, -0.3), new THREE.Vector3(0.3, 1.8, 0.3)); // model se ještě počítá
   grid.position.y = bounds.min.y - 0.001;
 
@@ -624,9 +641,9 @@ for (const sp of document.querySelectorAll('.splitter')) {
 // ---------- Data těla (MakeHuman, asi 9 MB) se načtou, až je postava potřeba ----------
 setBodyLoader(() => {
   say('Načítám data těla…');
-  fetch(new URL(mhBodyUrl, location.href).href)
-    .then((r) => { if (!r.ok) throw new Error(`data těla: ${r.status}`); return r.arrayBuffer(); })
-    .then((b) => { setBodyData(b); if (skinMode()) { rebuild(); frameModel(); } say('Data těla načtena'); })
+  const get = (url, what) => fetch(new URL(url, location.href).href).then((r) => { if (!r.ok) throw new Error(`${what}: ${r.status}`); return r.arrayBuffer(); });
+  Promise.all([get(mhBodyUrl, 'data těla'), get(gnmUvUrl, 'UV hlavy')])
+    .then(([b, uv]) => { setGnmUV(uv); setBodyData(b); if (skinMode()) { rebuild(); frameModel(); } say('Data těla načtena'); })
     .catch((e) => say(`Data těla se nenačetla: ${e.message}`));
 });
 

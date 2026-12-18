@@ -27,16 +27,26 @@ function exportScene(parts, name) {
   }
   for (const part of parts) {
     const geo = part.toBufferGeometry();
+    // Vrcholy zdvojené na švech UV: atributy po vrcholech se přeskládají.
+    const sm = part.uv ? part.splitMap : null;
+    const remap = (arr, dim, Ctor) => {
+      if (!sm) return arr;
+      const out = new Ctor(sm.length * dim);
+      for (let i = 0; i < sm.length; i++) for (let c = 0; c < dim; c++) out[i * dim + c] = arr[sm[i] * dim + c];
+      return out;
+    };
     // Tvary mimiky (shape keys / blend shapes v Godotu): posuny vrcholů dílu.
     if (part.morphs?.length) {
-      geo.morphAttributes.position = part.morphs.map((m) => { const a = new THREE.Float32BufferAttribute(m.delta, 3); a.name = m.name; return a; });
+      geo.morphAttributes.position = part.morphs.map((m) => { const a = new THREE.Float32BufferAttribute(remap(m.delta, 3, Float32Array), 3); a.name = m.name; return a; });
       geo.morphTargetsRelative = true;
     }
-    const mat = part.color ? new THREE.MeshStandardMaterial({ name: `Material_${part.name}`, color: new THREE.Color(...part.color), roughness: 0.6 }) : material;
+    let mat = part.color ? new THREE.MeshStandardMaterial({ name: `Material_${part.name}`, color: new THREE.Color(...part.color), roughness: 0.6 }) : material;
+    // kůže: dva materiály (tělo, hlava), každý s vlastní texturou podle UV
+    if (part.uv && part.matNames) mat = part.matNames.map((n) => new THREE.MeshStandardMaterial({ name: n, color: new THREE.Color(...(part.color ?? [0.8, 0.6, 0.5])), roughness: 0.55 }));
     let obj;
     if (part.skin && skeleton) {
-      geo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(part.skin.index, 4));
-      geo.setAttribute('skinWeight', new THREE.Float32BufferAttribute(part.skin.weight, 4));
+      geo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(remap(part.skin.index, 4, Uint16Array), 4));
+      geo.setAttribute('skinWeight', new THREE.Float32BufferAttribute(remap(part.skin.weight, 4, Float32Array), 4));
       obj = new THREE.SkinnedMesh(geo, mat);
     } else obj = new THREE.Mesh(geo, mat);
     obj.name = part.name;

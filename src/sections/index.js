@@ -84,6 +84,9 @@ export const sections = [
   },
   {
     id: 'body', name: 'Tělo (kůže)', props: [
+      { key: 'chSkinView', label: 'Náhled kůže', type: 'select', store: 'lib', options: [
+        { value: 'color', label: 'Jednou barvou' },
+        { value: 'regions', label: 'Oblasti pro textury (nos, tváře, rty, víčka…)' }] },
       { key: 'gnBmi', label: 'Postava (BMI: 17 hubená, 22 normální, 30+ obézní)', unit: 'BMI', min: 16, max: 38, step: 0.5, store: 'lib' },
       { key: 'chMuscle', label: 'Svaly (0 slabé, 0,5 průměr, 1 sportovec)', unit: '0–1', min: 0, max: 1.3, step: 0.05, store: 'lib' },
       { key: 'chCup', label: 'Ňadra: velikost (jen u žen; nad 1 extrémně velká, nad 1,5 se uprostřed prolínají)', unit: '×', min: 0, max: 2, step: 0.05, store: 'lib' },
