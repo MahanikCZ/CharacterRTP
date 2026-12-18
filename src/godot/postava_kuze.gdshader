@@ -14,6 +14,13 @@ uniform sampler2D regions_1 : hint_default_black, filter_linear;
 uniform sampler2D regions_2 : hint_default_black, filter_linear;
 uniform sampler2D regions_3 : hint_default_black, filter_linear;
 uniform bool is_head = true;
+// Vrásky z mimiky (výška rýh): R zdvižené obočí, G zamračení, B úsměv. Síly nastavuje
+// skript postava_kuze.gd podle tvarů výrazu (blend shapes), dají se zadat i ručně.
+uniform sampler2D wrinkle_tex : hint_default_black, filter_linear_mipmap;
+uniform float wrinkle_raise : hint_range(0.0, 1.0) = 0.0;
+uniform float wrinkle_frown : hint_range(0.0, 1.0) = 0.0;
+uniform float wrinkle_smile : hint_range(0.0, 1.0) = 0.0;
+uniform float wrinkle_depth = 8.0; // stejná hloubka jako vrásky věkem zapečené z editoru
 
 uniform float normal_strength : hint_range(0.0, 2.0) = 0.6;
 // prosvítání světla kůží (uši, nos, prsty proti světlu)
@@ -54,12 +61,26 @@ void fragment() {
 	float pale = 0.3 * state_sick + 0.15 * state_tired + (is_head ? 0.0 : 0.2 * state_cold);
 	dh -= pale * h_est;
 	vec3 col = base * exp(-(dh * SH + dd * SD));
+	vec3 nm = texture(normal_tex, UV).rgb;
+	vec3 wk = vec3(wrinkle_raise, wrinkle_frown, wrinkle_smile);
+	if (is_head && dot(wk, wk) > 0.0) {
+		// výška rýh a její sklon (stejně jako normálová mapa z editoru: rozdíl o dva texely)
+		vec2 px = 1.0 / vec2(textureSize(wrinkle_tex, 0));
+		float g = dot(texture(wrinkle_tex, UV).rgb, wk);
+		float gx = dot(texture(wrinkle_tex, UV + vec2(px.x, 0.0)).rgb - texture(wrinkle_tex, UV - vec2(px.x, 0.0)).rgb, wk);
+		float gy = dot(texture(wrinkle_tex, UV + vec2(0.0, px.y)).rgb - texture(wrinkle_tex, UV - vec2(0.0, px.y)).rgb, wk);
+		vec3 n = nm * 2.0 - 1.0;
+		n.xy += wrinkle_depth * vec2(gx, -gy);
+		nm = normalize(n) * 0.5 + 0.5;
+		col *= 1.0 - 0.16 * min(1.0, g);
+		rough += 0.05 * min(1.0, g);
+	}
 	col *= 1.0 - 0.12 * state_sick - 0.05 * state_cold;
 	col *= pow(vec3(1.0, 0.985, 0.92), vec3(state_sick)); // nažloutlá
 	ALBEDO = clamp(col, 0.0, 1.0);
 	ROUGHNESS = clamp(rough, 0.15, 1.0);
 	SPECULAR = 0.35;
-	NORMAL_MAP = texture(normal_tex, UV).rgb;
+	NORMAL_MAP = nm;
 	NORMAL_MAP_DEPTH = normal_strength;
 	SSS_STRENGTH = subsurface;
 	SSS_TRANSMITTANCE_COLOR = subsurface_color;

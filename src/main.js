@@ -14,6 +14,7 @@ import godotScript from './godot/postava_kuze.gd?raw';
 import headRegion1 from './assets/skin/head_regions_1.png?url';
 import headRegion2 from './assets/skin/head_regions_2.png?url';
 import headRegion3 from './assets/skin/head_regions_3.png?url';
+import headWrinkles2 from './assets/skin/head_wrinkles_2.png?url';
 import { Mesh } from './mesh.js';
 import RemeshWorker from './remesh.worker.js?worker&inline';
 import { setSkullData } from './bones/skull.js';
@@ -28,7 +29,7 @@ import mhBodyUrl from './assets/mh_body.bin?url';
 import gnmUvUrl from './assets/gnm_uv.bin?url';
 import { setGnmUV } from './body/character.js';
 import { regionMaterials } from './body/skinpreview.js';
-import { skinMaterials, skinMapsReady, SKIN_STATES } from './body/skintex.js';
+import { skinMaterials, skinMapsReady, SKIN_STATES, EXPR_WRINKLES } from './body/skintex.js';
 import { setBodyData } from './body/body.js';
 import { setBodyLoader, characterParts } from './body/charparts.js';
 
@@ -49,7 +50,7 @@ const state = {
     skSex: 1, skAge: 25, skPop: 'eu', skBrow: 0, skChin: 0, skJaw: 0,
     fcSex: 1, fcAge: 30, fcBmi: 23, fcPop: 'eu', fcView: 'skin',
     gnSex: 1, gnAge: 30, gnBmi: 23, gnPop: 'eu', gnEth: 'auto', ...GNM_FEATURE_DEFAULTS, gnExpr: 'none', gnExprAmt: 100, gnView: 'skin', gnIris: '#5a7a95', gnPupil: 0, gnMissing: [],
-    chHeight: 178, chMuscle: 0.5, chLegs: 1, chArms: 1, chCup: 0.5, chFirm: 0.5, chBrVol: 0, chBrDist: 0, chBrPoint: 0, chBrTrans: 0, chBraLift: 0.6, chBraPush: 0.5, chBraView: 'off', chSkinView: 'textured', skTone: 'auto', skToneFine: 0, skBlood: 0.5, skFreckles: 0.1, skMoles: 0.3, skAgeSpots: 1, skOil: 0.5, skState: 'fresh', skStateAmt: 1, chButt: 0, chHipW: 0, chHipD: 0, chHipH: 0, chWaist: 0, chBelly: 0, chTone: 0 },
+    chHeight: 178, chMuscle: 0.5, chLegs: 1, chArms: 1, chCup: 0.5, chFirm: 0.5, chBrVol: 0, chBrDist: 0, chBrPoint: 0, chBrTrans: 0, chBraLift: 0.6, chBraPush: 0.5, chBraView: 'off', chSkinView: 'textured', skTone: 'auto', skToneFine: 0, skBlood: 0.5, skFreckles: 0.1, skMoles: 0.3, skAgeSpots: 1, skOil: 0.5, skState: 'fresh', skStateAmt: 1, skWrinkles: 1, skWrFore: 1, skWrEyes: 1, skWrMouth: 1, chButt: 0, chHipW: 0, chHipD: 0, chHipH: 0, chWaist: 0, chBelly: 0, chTone: 0 },
   exp: { view: 'parts', wire: 'on', cellMm: 5, blendCm: 1, content: 'mesh', format: 'glb' },
 };
 function loadPreset(id) {
@@ -163,15 +164,22 @@ function rebuild() {
 }
 
 /** Nastavení generátoru kůže z posuvníků (stejné pro náhled i export). */
-function skinTexOptions(part) {
+function skinTexOptions(part, forExport = false) {
   const L = state.lib, preset = SKIN_STATES[L.skState]?.s ?? {};
   const st = {}; for (const k in preset) st[k] = preset[k] * L.skStateAmt;
-  return { tone: L.skTone, toneFine: L.skToneFine, blood: L.skBlood, freckles: L.skFreckles, moles: L.skMoles, ageSpots: L.skAgeSpots, oil: L.skOil, age: Math.max(18, state.values.skullAge), eth: part?.eth ?? 'WHITE', state: st };
+  // vrásky z mimiky: v náhledu podle zvoleného výrazu, do exportu ne (Godot je přidá sám podle tvaru výrazu)
+  const ew = forExport ? {} : EXPR_WRINKLES[L.gnExpr] ?? {}, expr = {};
+  for (const k in ew) expr[k] = ew[k] * (L.gnExprAmt / 100);
+  return {
+    tone: L.skTone, toneFine: L.skToneFine, blood: L.skBlood, freckles: L.skFreckles, moles: L.skMoles, ageSpots: L.skAgeSpots, oil: L.skOil,
+    age: Math.max(18, state.values.skullAge), eth: part?.eth ?? 'WHITE', state: st,
+    wrinkles: L.skWrinkles, wrFore: L.skWrFore, wrEyes: L.skWrEyes, wrMouth: L.skWrMouth, expr,
+  };
 }
 /** Materiály s vygenerovanými texturami kůže (null, dokud se mapy načítají). */
-function skinTexMaterials(part) {
+function skinTexMaterials(part, now = false) {
   if (!skinMapsReady(() => display())) return null;
-  return skinMaterials(skinTexOptions(part));
+  return skinMaterials(skinTexOptions(part, now), () => display(), now);
 }
 
 /** Překreslí náhled: kostru z primitiv, nebo spojené tělo (síť čtyřúhelníků). */
@@ -525,7 +533,7 @@ async function runExport(format) {
     }
     // kůže: textury (barva, lesk, póry) do materiálů Kuze_telo a Kuze_hlava
     const skinPart = ownMeshMode() ? parts.find((p) => p.uv && p.matNames) : null;
-    if (skinPart) skinPart.skinMats = skinTexMaterials(skinPart);
+    if (skinPart) skinPart.skinMats = skinTexMaterials(skinPart, true);
     const ex = exporters[format];
     const bytes = await ex.fn(parts, label);
     const file = state.lib.open ? (state.lib.item === 'obratel' ? label.toLowerCase() : state.lib.item) : 'postava';
@@ -538,6 +546,7 @@ async function runExport(format) {
       for (const [i, url] of [headRegion1, headRegion2, headRegion3].entries()) {
         await saveBeside(where, `postava_kuze_oblasti_${i + 1}.png`, new Uint8Array(await (await fetch(url)).arrayBuffer()));
       }
+      await saveBeside(where, 'postava_kuze_vrasky.png', new Uint8Array(await (await fetch(headWrinkles2)).arrayBuffer()));
       say(`Uloženo: ${where} (+ kůže pro Godot: postava_kuze.gd, shader a mapy oblastí)`);
     } else if (where) say(`Uloženo: ${where}`);
   } catch (err) {

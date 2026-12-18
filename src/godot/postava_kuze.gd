@@ -33,6 +33,20 @@ const PRESETY := {
 	"rozpalena": {"state_red": 0.6, "state_blush": 0.6, "state_sweat": 0.4},
 }
 const STAVY := ["state_red", "state_cold", "state_blush", "state_tired", "state_sick", "state_sweat"]
+## Vrásky z mimiky podle tvarů výrazu: [zdvižené obočí, zamračení, úsměv].
+## Stejná tabulka je v editoru (src/body/skintex.js).
+const VRASKY_VYRAZU := {
+	"happy": [0.0, 0.0, 0.7], "smile_wide": [0.0, 0.0, 1.0], "surprise": [1.0, 0.0, 0.0],
+	"snarl": [0.0, 0.7, 0.4], "disgust": [0.0, 0.8, 0.3], "corners_down": [0.4, 0.4, 0.0],
+	"squint": [0.0, 0.3, 0.8], "wink_left": [0.0, 0.0, 0.5], "wink_right": [0.0, 0.0, 0.5],
+	"compress_face": [0.0, 1.0, 0.6], "stretch_face": [0.8, 0.0, 0.0],
+}
+
+## Vrásky z mimiky se počítají samy podle výrazu obličeje (tvarů Telo).
+@export var vrasky_z_mimiky: bool = true
+
+var _telo: MeshInstance3D
+var _tvary := {}
 
 var _mats: Array[ShaderMaterial] = []
 
@@ -49,6 +63,7 @@ func _setup() -> void:
 	var regions := []
 	for i in [1, 2, 3]:
 		regions.append(load(_dir() + "/postava_kuze_oblasti_%d.png" % i))
+	var vrasky: Texture2D = load(_dir() + "/postava_kuze_vrasky.png")
 	for mesh in find_children("*", "MeshInstance3D", true, false):
 		var mi := mesh as MeshInstance3D
 		if mi.mesh == null:
@@ -69,8 +84,30 @@ func _setup() -> void:
 			if head:
 				for i in 3:
 					m.set_shader_parameter("regions_%d" % (i + 1), regions[i])
+				m.set_shader_parameter("wrinkle_tex", vrasky)
+				_telo = mi
 			mi.set_surface_override_material(s, m)
 			_mats.append(m)
+
+func _process(_delta: float) -> void:
+	if not vrasky_z_mimiky or _telo == null:
+		return
+	if _tvary.is_empty():
+		for jmeno in VRASKY_VYRAZU:
+			var i := _telo.find_blend_shape_by_name(jmeno)
+			if i >= 0:
+				_tvary[jmeno] = i
+	var w := Vector3.ZERO
+	for jmeno in _tvary:
+		var a := _telo.get_blend_shape_value(_tvary[jmeno])
+		if a > 0.0:
+			var v: Array = VRASKY_VYRAZU[jmeno]
+			w += Vector3(v[0], v[1], v[2]) * a
+	w = w.clamp(Vector3.ZERO, Vector3.ONE)
+	for m in _mats:
+		m.set_shader_parameter("wrinkle_raise", w.x)
+		m.set_shader_parameter("wrinkle_frown", w.y)
+		m.set_shader_parameter("wrinkle_smile", w.z)
 
 func _apply() -> void:
 	var p: Dictionary = PRESETY.get(stav, {})

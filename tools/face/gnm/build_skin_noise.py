@@ -53,18 +53,19 @@ def bake(V, quads, quv, name, n_freckles, n_moles, n_age):
   save(np.stack([mf.reshape(sh), mr.reshape(sh), age.reshape(sh)], -1), f'src/assets/skin/{name}_noise_2.png')
   print(name, 'hotovo')
 
-g = gnm_numpy.GNM.from_remote(version=gnm_numpy.GNMMajorVersion.V3, variant=gnm_numpy.GNMVariant.HEAD)
-Q = np.asarray(g.quads); qu = np.asarray(g.quad_uvs); tile = np.asarray(g.quad_udim_tiles)
-skin = np.asarray(g.vertex_group_mask('skin')).astype(bool); qs = np.where(skin[Q].all(1) & (tile == 1001))[0]
-Vh = np.asarray(g.template_vertex_positions) * 1000
-bake(Vh, Q[qs], qu[qs], 'head', 9000, 25, 40)
+if __name__ == '__main__':
+  g = gnm_numpy.GNM.from_remote(version=gnm_numpy.GNMMajorVersion.V3, variant=gnm_numpy.GNMVariant.HEAD)
+  Q = np.asarray(g.quads); qu = np.asarray(g.quad_uvs); tile = np.asarray(g.quad_udim_tiles)
+  skin = np.asarray(g.vertex_group_mask('skin')).astype(bool); qs = np.where(skin[Q].all(1) & (tile == 1001))[0]
+  Vh = np.asarray(g.template_vertex_positions) * 1000
+  bake(Vh, Q[qs], qu[qs], 'head', 9000, 25, 40)
 
-R = mb.ROOT
-V0, F, G = mb.load_obj(R + '/3dobjs/base.obj'); V0 = V0 * 100
-vt, fuv, grp = [], [], None
-for l in open(R + '/3dobjs/base.obj'):
-  if l.startswith('vt '): vt.append([float(x) for x in l.split()[1:3]])
-  elif l.startswith('g '): grp = l.split()[1]
-  elif l.startswith('f ') and grp == 'body': fuv.append([int(t.split('/')[1]) - 1 for t in l.split()[1:]])
-bodyF = np.array([f for f, gg in zip(F, G) if gg == 'body'])
-bake(V0, bodyF, np.array(vt)[np.array(fuv)], 'body', 40000, 120, 150)
+  R = mb.ROOT
+  V0, F, G = mb.load_obj(R + '/3dobjs/base.obj'); V0 = V0 * 100
+  vt, fuv, grp = [], [], None
+  for l in open(R + '/3dobjs/base.obj'):
+    if l.startswith('vt '): vt.append([float(x) for x in l.split()[1:3]])
+    elif l.startswith('g '): grp = l.split()[1]
+    elif l.startswith('f ') and grp == 'body': fuv.append([int(t.split('/')[1]) - 1 for t in l.split()[1:]])
+  bodyF = np.array([f for f, gg in zip(F, G) if gg == 'body'])
+  bake(V0, bodyF, np.array(vt)[np.array(fuv)], 'body', 40000, 120, 150)
