@@ -1,7 +1,7 @@
 # Kůže postavy z Character RTP pro Godot 4.
 # Použití: v Godotu otevři scénu postava.glb (nebo ji vlož do své scény) a
 # na kořenový uzel postavy přetáhni tento skript. Při spuštění vymění
-# materiály Kuze_telo a Kuze_hlava za kůži se shaderem a stavy, které jdou
+# materiály Kuze_telo, Kuze_hlava a Kuze_ruce za kůži se shaderem a stavy, které jdou
 # měnit v Inspektoru i za běhu hry, např. postava.stav = "prochladla".
 @tool
 extends Node3D
@@ -70,7 +70,7 @@ func _setup() -> void:
 			continue
 		for s in mi.mesh.get_surface_count():
 			var src := mi.mesh.surface_get_material(s)
-			if src == null or not (src.resource_name in ["Kuze_telo", "Kuze_hlava"]):
+			if src == null or not (src.resource_name in ["Kuze_telo", "Kuze_hlava", "Kuze_ruce"]):
 				continue
 			var std := src as BaseMaterial3D
 			var m := ShaderMaterial.new()

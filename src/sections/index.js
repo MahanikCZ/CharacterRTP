@@ -123,6 +123,7 @@ export const sections = [
       { key: 'skWrFore', label: 'Vrásky: čelo a mezi obočím', unit: '×', min: 0, max: 2, step: 0.05, store: 'lib' },
       { key: 'skWrEyes', label: 'Vrásky: kolem očí (vějířky, pod očima)', unit: '×', min: 0, max: 2, step: 0.05, store: 'lib' },
       { key: 'skWrMouth', label: 'Vrásky: kolem úst (nosoretní rýha, koutky, nad rtem)', unit: '×', min: 0, max: 2, step: 0.05, store: 'lib' },
+      { key: 'skWrHands', label: 'Vrásky: ruce (klouby prstů; rýhy v dlani jsou vždy)', unit: '×', min: 0, max: 2, step: 0.05, store: 'lib' },
       { key: 'skState', label: 'Stav kůže', type: 'select', store: 'lib', options: Object.entries(SKIN_STATES).map(([value, v]) => ({ value, label: v.label })) },
       { key: 'skStateAmt', label: 'Síla stavu', unit: '0–1', min: 0, max: 1, step: 0.05, store: 'lib' },
     ],

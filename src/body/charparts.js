@@ -102,7 +102,7 @@ export function characterParts(lib) {
     m.eth = head.eth;
     m.morphs = ch.skinMorphs.map(({ name, delta }) => ({ name, delta }));
     m.skin = { index: ch.skinIndex, weight: ch.skinWeight, bones };
-    m.uv = ch.uvs; m.mats = ch.mats; m.matNames = ['Kuze_telo', 'Kuze_hlava'];
+    m.uv = ch.uvs; m.mats = ch.mats; m.matNames = ['Kuze_telo', 'Kuze_hlava', 'Kuze_ruce'];
     parts.push(m);
   }
   // oči, zuby, dásně, jazyk: posunuté s hlavou, celé na jedné kosti

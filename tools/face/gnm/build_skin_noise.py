@@ -39,19 +39,23 @@ def bake(V, quads, quv, name, n_freckles, n_moles, n_age):
   # poloha (mm) rozprostřená do UV
   tris = np.concatenate([quads[:, [0, 1, 2]], quads[:, [0, 2, 3]]]); tuv = np.concatenate([quv[:, [0, 1, 2]], quv[:, [0, 2, 3]]])
   pos, cov = raster(tuv, V[tris]); pos = dilate(pos, cov, 6)
-  P = pos.reshape(-1, 3)
-  mott = fbm(P, 60, 4, 1) * 0.7 + fbm(P, 15, 3, 2) * 0.3
-  fc = surface_points(V, quads, n_freckles, rng)
-  ff, fr = spots(P, fc, rng.uniform(0.6, 1.6, n_freckles), rng.random(n_freckles))
-  mc = surface_points(V, quads, n_moles, rng)
-  mf, mr = spots(P, mc, rng.uniform(0.8, 2.2, n_moles), rng.random(n_moles))
-  ac = surface_points(V, quads, n_age, rng)
-  af, ar = spots(P, ac, rng.uniform(3, 9, n_age), rng.random(n_age))
-  age = af * (ar < 0.6) * (0.6 + 0.4 * fbm(P, 4, 2, 3))
-  sh = (S, S)
-  save(np.stack([mott.reshape(sh), ff.reshape(sh), fr.reshape(sh)], -1), f'src/assets/skin/{name}_noise_1.png')
-  save(np.stack([mf.reshape(sh), mr.reshape(sh), age.reshape(sh)], -1), f'src/assets/skin/{name}_noise_2.png')
+  fc = surface_points(V, quads, n_freckles, rng); fcr = rng.uniform(0.6, 1.6, n_freckles); fck = rng.random(n_freckles)
+  mc = surface_points(V, quads, n_moles, rng); mcr = rng.uniform(0.8, 2.2, n_moles); mck = rng.random(n_moles)
+  ac = surface_points(V, quads, n_age, rng); acr = rng.uniform(3, 9, n_age); ack = rng.random(n_age)
+  def noise(P):
+    """Šumy v bodech P (mm): stejná funkce i pro ruce s vlastní texturou, aby navazovaly."""
+    mott = fbm(P, 60, 4, 1) * 0.7 + fbm(P, 15, 3, 2) * 0.3
+    ff, fr = spots(P, fc, fcr, fck)
+    mf, mr = spots(P, mc, mcr, mck)
+    af, ar = spots(P, ac, acr, ack)
+    age = af * (ar < 0.6) * (0.6 + 0.4 * fbm(P, 4, 2, 3))
+    return np.stack([mott, ff, fr], -1), np.stack([mf, mr, age], -1)
+  n1, n2 = noise(pos.reshape(-1, 3))
+  sh = (S, S, 3)
+  save(n1.reshape(sh), f'src/assets/skin/{name}_noise_1.png')
+  save(n2.reshape(sh), f'src/assets/skin/{name}_noise_2.png')
   print(name, 'hotovo')
+  return noise
 
 if __name__ == '__main__':
   g = gnm_numpy.GNM.from_remote(version=gnm_numpy.GNMMajorVersion.V3, variant=gnm_numpy.GNMVariant.HEAD)
@@ -68,4 +72,10 @@ if __name__ == '__main__':
     elif l.startswith('g '): grp = l.split()[1]
     elif l.startswith('f ') and grp == 'body': fuv.append([int(t.split('/')[1]) - 1 for t in l.split()[1:]])
   bodyF = np.array([f for f, gg in zip(F, G) if gg == 'body'])
-  bake(V0, bodyF, np.array(vt)[np.array(fuv)], 'body', 40000, 120, 150)
+  noise = bake(V0, bodyF, np.array(vt)[np.array(fuv)], 'body', 40000, 120, 150)
+  # ruce: vlastní textura se stejnými šumy (tools/body/handskin.py)
+  from PIL import Image
+  import handskin
+  J = handskin.joints(V0, F, G)
+  nails = np.asarray(Image.open('src/assets/skin/body_regions_1.png').convert('RGB'))[..., 1] / 255.0
+  handskin.bake_hands(V0, bodyF, np.array(vt), np.array(fuv), J, noise, nails)

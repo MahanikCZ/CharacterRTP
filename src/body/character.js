@@ -17,6 +17,12 @@ import { refinePlan, refineAttr, refineCornerUV, refineFaceAttr } from './refine
 
 let gnmUV = null; // Float32Array [quad][roh][u, v] z tools/face/gnm/build_skin_maps.py
 export function setGnmUV(buf) { gnmUV = new Float32Array(buf); }
+// Ruce mají vlastní UV a texturu (materiál 2): plošky těla → 4 rohy UV (tools/body/handskin.py).
+let handUV = null;
+export function setHandUV(buf) {
+  const n = new Int32Array(buf, 0, 1)[0], idx = new Int32Array(buf, 4, n), uv = new Float32Array(buf, 4 + 4 * n, n * 8);
+  handUV = new Map(); idx.forEach((f, j) => handUV.set(f, j)); handUV.uv = uv;
+}
 export const gnmUVReady = () => gnmUV !== null;
 
 const KG = 18; // kruh hran hlavy GNM (počítáno od spodního okraje krku)
@@ -167,10 +173,15 @@ export function buildCharacter(o, head, topo) {
   const pos = [], bmap = new Int32Array(D.V).fill(-1), gmap = new Int32Array(NV).fill(-1);
   const faces = [];
   const bv = (v) => { if (bmap[v] < 0) { bmap[v] = pos.length / 3; pos.push(P[3 * v], P[3 * v + 1], P[3 * v + 2]); } return bmap[v]; };
-  // UV po rozích ploch a materiál (0 kůže těla, 1 kůže hlavy)
+  // UV po rozích ploch a materiál (0 kůže těla, 1 kůže hlavy, 2 ruce)
   const uvs = [], mats = [];
   const buv = (f, k) => { const i = D.quadUV[4 * f + k]; return [D.uv[2 * i], D.uv[2 * i + 1]]; };
-  for (let f = 0; f < nQ; f++) if (!gone[f]) { faces.push([0, 1, 2, 3].map((k) => bv(quads[4 * f + k]))); uvs.push([0, 1, 2, 3].map((k) => buv(f, k))); mats.push(0); }
+  for (let f = 0; f < nQ; f++) if (!gone[f]) {
+    faces.push([0, 1, 2, 3].map((k) => bv(quads[4 * f + k])));
+    const hj = handUV?.get(f);
+    if (hj !== undefined) { uvs.push([0, 1, 2, 3].map((k) => [handUV.uv[8 * hj + 2 * k], handUV.uv[8 * hj + 2 * k + 1]])); mats.push(2); }
+    else { uvs.push([0, 1, 2, 3].map((k) => buv(f, k))); mats.push(0); }
+  }
   const nBody = pos.length / 3;
   const gv = (v) => { if (gmap[v] < 0) { gmap[v] = pos.length / 3; pos.push(HP[3 * v], HP[3 * v + 1], HP[3 * v + 2]); } return gmap[v]; };
   topo.groups.skin.forEach((q, j) => {

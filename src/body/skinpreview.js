@@ -6,6 +6,7 @@ import h2 from '../assets/skin/head_regions_2.png?url';
 import h3 from '../assets/skin/head_regions_3.png?url';
 import b1 from '../assets/skin/body_regions_1.png?url';
 import b2 from '../assets/skin/body_regions_2.png?url';
+import hr from '../assets/skin/hand_regions.png?url';
 
 /** Oblasti a jejich barvy v náhledu (pořadí kanálů R, G, B v souborech). */
 export const REGION_LEGEND = [
@@ -17,6 +18,7 @@ const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
 const C = REGION_LEGEND.map(([, c]) => rgb(c));
 const HEAD = [[h1, [C[0], C[1], C[2]]], [h2, [C[3], C[4], C[5]]], [h3, [C[6], C[7], null]]];
 const BODY = [[b1, [C[8], C[9], C[10]]], [b2, [C[11], null, null]]];
+const HANDS = [[hr, [C[9], null, C[11]]]]; // nehty, hřbet kloubů
 
 const img = (src) => new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = src; });
 async function colorize(layers, base = [217, 184, 166], N = 1024) {
@@ -38,11 +40,11 @@ async function colorize(layers, base = [217, 184, 166], N = 1024) {
   return tex;
 }
 let mats = null, loading = null;
-/** Materiály [tělo, hlava] s barevnými oblastmi; onReady() se zavolá po načtení. */
+/** Materiály [tělo, hlava, ruce] s barevnými oblastmi; onReady() se zavolá po načtení. */
 export function regionMaterials(onReady) {
   if (mats) return mats;
-  if (!loading) loading = Promise.all([colorize(BODY), colorize(HEAD)]).then(([tb, th]) => {
-    mats = [tb, th].map((map) => new THREE.MeshStandardMaterial({ map, roughness: 0.6 }));
+  if (!loading) loading = Promise.all([colorize(BODY), colorize(HEAD), colorize(HANDS)]).then(([tb, th, tr]) => {
+    mats = [tb, th, tr].map((map) => new THREE.MeshStandardMaterial({ map, roughness: 0.6 }));
     onReady?.();
   });
   return null;

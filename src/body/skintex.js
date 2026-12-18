@@ -18,6 +18,10 @@ import bn2 from '../assets/skin/body_noise_2.png?url';
 import hw1 from '../assets/skin/head_wrinkles_1.png?url';
 import hw2 from '../assets/skin/head_wrinkles_2.png?url';
 import hd from '../assets/skin/head_detail.png?url';
+import hr from '../assets/skin/hand_regions.png?url';
+import hnr1 from '../assets/skin/hand_noise_1.png?url';
+import hnr2 from '../assets/skin/hand_noise_2.png?url';
+import hwr from '../assets/skin/hand_wrinkles.png?url';
 
 export const N = 2048;
 // Model barvy: odraz W·exp(−(M(m)·SM + h·SH + d·SD)) v lineárním RGB. Barevná
@@ -31,6 +35,8 @@ const MSAT = 1.15, MGREY = 1.05;
 export const WRINKLE_DEPTH = 5;
 /** Hloubka žlábku pod nosem (filtrum) ve výškové mapě. */
 const PHILTRUM_DEPTH = 3.5;
+/** Hloubka vrásek a rýh na rukou (textura rukou má jiné měřítko než obličej). */
+const HAND_WRINKLE_DEPTH = 1.8;
 const SD = [0.22, 0.42, 0.18];
 const CAROTENE = [1, 0.985, 0.88]; // žlutavý nádech (karoten, bilirubin), bez něj je kůže moc růžová    // odkysličená krev (namodralé kruhy pod očima, modřiny)
 
@@ -77,8 +83,9 @@ async function pixels(url) {
 /** Načte mapy (jednou); onReady se zavolá, až jsou připravené. */
 export function skinMapsReady(onReady) {
   if (maps) return true;
-  if (!loading) loading = Promise.all([h1, h2, h3, b1, b2, hn1, hn2, bn1, bn2, hw1, hw2, hd].map(pixels)).then((a) => {
-    maps = { head: { r: [a[0], a[1], a[2]], n: [a[5], a[6]], w: [a[9], a[10]], d: a[11] }, body: { r: [a[3], a[4]], n: [a[7], a[8]] } };
+  if (!loading) loading = Promise.all([h1, h2, h3, b1, b2, hn1, hn2, bn1, bn2, hw1, hw2, hd, hr, hnr1, hnr2, hwr].map(pixels)).then((a) => {
+    maps = { head: { r: [a[0], a[1], a[2]], n: [a[5], a[6]], w: [a[9], a[10]], d: a[11] },
+      hands: { r: [a[12]], n: [a[13], a[14]], hw: a[15] }, body: { r: [a[3], a[4]], n: [a[7], a[8]] } };
     onReady?.();
   });
   return false;
@@ -122,7 +129,10 @@ function poreMaps() {
   // hlava: nos a tváře výraznější póry, rty a víčka hladké
   const headDepth = (x, y) => { const i = y * N + x; return 1 + 0.9 * ch(r[0], i, 0) + 0.4 * ch(r[0], i, 1) - 0.8 * ch(r[0], i, 2) - 0.6 * ch(r[1], i, 1); };
   const scaled = (h, k) => { for (let i = 0; i < h.length; i++) h[i] *= k; return h; };
-  pores = { head: scaled(poreHeight(6.4, headDepth, 11), 0.45), body: scaled(poreHeight(4.4, () => 0.6, 23), 0.5) };
+  pores = {
+    head: scaled(poreHeight(6.4, headDepth, 11), 0.45), body: scaled(poreHeight(4.4, () => 0.6, 23), 0.5),
+    hands: scaled(poreHeight(3.2, () => 0.6, 37), 0.4), // ruce mají vlastní UV, asi 3,5 px na mm
+  };
   return pores;
 }
 
@@ -134,7 +144,7 @@ const lin2srgb = (c) => (c <= 0.0031308 ? c * 12.92 : 1.055 * c ** (1 / 2.4) - 0
  * Vrací { albedo, rough, normal } (Uint8ClampedArray RGBA N×N) pro 'head' nebo 'body'.
  */
 function paint(part, o) {
-  const R = maps[part].r, Nn = maps[part].n, head = part === 'head';
+  const R = maps[part].r, Nn = maps[part].n, head = part === 'head', hands = part === 'hands';
   const m0 = (o.tone === 'auto' ? AUTO_TONE[o.eth] ?? 0.12 : Number(o.tone)) * (1 + (o.toneFine ?? 0));
   const h0 = 0.25 + 0.35 * (o.blood ?? 0.5);
   const st = o.state ?? {};
@@ -146,6 +156,7 @@ function paint(part, o) {
   const ageW = Math.min(1.3, Math.max(0, ((o.age ?? 30) - 25) / 45) ** 1.2) * (o.wrinkles ?? 1);
   const wF = ageW * (o.wrFore ?? 1), wE = ageW * (o.wrEyes ?? 1), wM = ageW * (o.wrMouth ?? 1);
   const ex = o.expr ?? {}, eR = ex.raise ?? 0, eF = ex.frown ?? 0, eS = ex.smile ?? 0;
+  const Hw = maps[part].hw, wH = (0.45 + ageW) * (o.wrHands ?? 1); // vrásky nad klouby má každý, s věkem přibývají
   const Wm = maps[part].w, Dm = maps[part].d, hgt = Float32Array.from(poreMaps()[part]);
   const phil = (o.philtrum ?? 1) * PHILTRUM_DEPTH;
   for (let i = 0; i < N * N; i++) {
@@ -171,6 +182,13 @@ function paint(part, o) {
       d += tired * (0.35 * under + 0.12 * lids); h += tired * 0.15 * lids;
       rgh -= 0.14 * (o.oil ?? 0.5) * tz + 0.18 * lips;
       rgh -= sweat * (0.18 + 0.15 * tz + 0.1 * fore);
+    } else if (hands) {
+      // ruce: nehty, světlejší dlaň (méně pigmentu, hlavně u tmavé pleti), tmavší klouby
+      const nails = c(R[0], 0), palm = c(R[0], 1), kn = c(R[0], 2);
+      m *= (1 - 0.7 * nails) * (1 - 0.55 * palm); h += nails * 0.35 + palm * 0.12;
+      m += kn * 0.12 * (0.3 + m0); h += kn * 0.06;
+      h += red * 0.05 + blush * 0.03 + cold * 0.25; rgh -= 0.25 * nails;
+      rgh -= sweat * 0.25 * (0.5 + palm);
     } else {
       const are = c(R[0], 0), nails = c(R[0], 1), crotch = c(R[0], 2), joints = c(R[1], 0);
       m += are * (0.35 + 0.5 * m0); h += are * 0.45;
@@ -182,6 +200,11 @@ function paint(part, o) {
     h *= 1 - 0.3 * sick - 0.15 * tired - 0.2 * cold * (head ? 0 : 1);
     let cav = 1;
     if (Dm) { const p = (Dm[4 * i] / 255 - 0.5) * 2; if (p) hgt[i] += phil * p; }
+    if (Hw) {
+      // klouby prstů s věkem, rýhy v dlani a na zápěstí má každý (s věkem jen trochu hlubší)
+      const g = 1.6 * wH * c(Hw, 0) + (0.55 + 0.45 * Math.min(1, ageW)) * (c(Hw, 1) + 0.8 * c(Hw, 2));
+      if (g > 0) { const gc = Math.min(1, g); hgt[i] -= HAND_WRINKLE_DEPTH * g; cav = 1 - 0.1 * gc; rgh += 0.04 * gc; }
+    }
     if (Wm) {
       const g = wF * c(Wm[0], 0) + wE * c(Wm[0], 1) + wM * c(Wm[0], 2) + eR * c(Wm[1], 0) + eF * c(Wm[1], 1) + eS * c(Wm[1], 2);
       if (g > 0) { const gc = Math.min(1, g); hgt[i] -= WRINKLE_DEPTH * g; cav = 1 - 0.08 * gc; rgh += 0.04 * gc; }
@@ -205,10 +228,10 @@ const toTexture = (data, srgb) => {
 };
 let last = { key: null, mats: null }, timer = null;
 function build(o, key) {
-  const mats = ['body', 'head'].map((part) => {
+  const mats = ['body', 'head', 'hands'].map((part) => {
     const { albedo, rough, normal } = paint(part, o);
     return new THREE.MeshStandardMaterial({
-      name: part === 'head' ? 'Kuze_hlava' : 'Kuze_telo',
+      name: { body: 'Kuze_telo', head: 'Kuze_hlava', hands: 'Kuze_ruce' }[part],
       map: toTexture(albedo, true), roughnessMap: toTexture(rough, false), normalMap: toTexture(normal, false),
       roughness: 1, metalness: 0, normalScale: new THREE.Vector2(0.6, 0.6),
     });
