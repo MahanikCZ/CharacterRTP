@@ -418,6 +418,13 @@ export const library = [
       { key: 'chBraPush', label: 'Podprsenka: stažení k sobě (push-up)', unit: '0–1', min: 0, max: 1, step: 0.05, store: 'lib' },
       { key: 'chBraView', label: 'Náhled ňader', type: 'select', store: 'lib', options: [
         { value: 'off', label: 'Volně (bez podprsenky)' }, { value: 'on', label: 'V podprsence' }] },
+      { key: 'chButt', label: 'Zadek: velikost (− menší, + větší)', unit: '×', min: -1, max: 1.5, step: 0.05, store: 'lib' },
+      { key: 'chHipW', label: 'Boky: šířka', unit: '×', min: -1, max: 1.5, step: 0.05, store: 'lib' },
+      { key: 'chHipD', label: 'Boky: hloubka (předozadní)', unit: '×', min: -1, max: 1.5, step: 0.05, store: 'lib' },
+      { key: 'chHipH', label: 'Boky: výška', unit: '×', min: -1, max: 1, step: 0.05, store: 'lib' },
+      { key: 'chWaist', label: 'Pas: posazení (− níž, + výš)', unit: '×', min: -1, max: 1, step: 0.05, store: 'lib' },
+      { key: 'chBelly', label: 'Břicho: vystouplé / těhotenství', unit: '×', min: -1, max: 1.3, step: 0.05, store: 'lib' },
+      { key: 'chTone', label: 'Břicho: pevnost (− povislé, + ploché)', unit: '×', min: -1, max: 1, step: 0.05, store: 'lib' },
       { key: 'gnPop', label: 'Populace (tvar lebky a těla)', type: 'select', store: 'lib', options: popOptions },
       { key: 'gnEth', label: 'Rysy měkkých tkání obličeje', type: 'select', store: 'lib', options: gnmEthOptions },
       ...GNM_FEATURES.map((f) => ({ key: f.key, label: f.label, unit: '×', min: -1.5, max: 1.5, step: 0.05, store: 'lib' })),

@@ -22,6 +22,8 @@ export function bmiToWeight(b) {
 export function bodyOptions(lib) {
   return {
     gender: lib.gnSex, age: lib.gnAge, muscle: lib.chMuscle, weight: bmiToWeight(lib.gnBmi), race: RACE[lib.gnPop] ?? RACE.eu,
+    local: { 'buttocks-volume': lib.chButt, 'hip-scale-horiz': lib.chHipW, 'hip-scale-depth': lib.chHipD, 'hip-scale-vert': lib.chHipH,
+      'hip-waist': lib.chWaist, 'stomach-pregnant': lib.chBelly, 'stomach-tone': lib.chTone },
     braLift: lib.chBraLift, braPush: lib.chBraPush,
     heightMm: lib.chHeight * 10, legs: lib.chLegs, arms: lib.chArms, cup: lib.chCup, firmness: lib.chFirm,
     breast: { 'breast-dist': lib.chBrDist, 'breast-point': lib.chBrPoint, 'breast-trans': lib.chBrTrans, 'breast-volume-vert': lib.chBrVol },

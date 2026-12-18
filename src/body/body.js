@@ -94,8 +94,18 @@ export function bodyMesh(o = {}) {
     const pair = { 'breast-dist': ['decr', 'incr'], 'breast-point': ['decr', 'incr'], 'breast-trans': ['down', 'up'], 'breast-volume-vert': ['down', 'up'], 'nipple-point': ['decr', 'incr'] }[k];
     if (pair) add(`b:${k}-${v > 0 ? pair[1] : pair[0]}`, Math.abs(v) * (1 - gender));
   }
+  // místní tvary trupu (zadek, boky, pas, břicho): hodnota −1…1, záporná = první tvar dvojice
+  for (const [k, v] of Object.entries(o.local ?? {})) {
+    if (!v) continue;
+    const pair = LOCAL_PAIRS[k];
+    if (pair) add(`l:${k}-${v > 0 ? pair[1] : pair[0]}`, Math.abs(v));
+  }
   return P;
 }
+const LOCAL_PAIRS = {
+  'buttocks-volume': ['decr', 'incr'], 'hip-scale-horiz': ['decr', 'incr'], 'hip-scale-depth': ['decr', 'incr'],
+  'hip-scale-vert': ['decr', 'incr'], 'hip-waist': ['down', 'up'], 'stomach-pregnant': ['decr', 'incr'], 'stomach-tone': ['decr', 'incr'],
+};
 
 /** Klouby: hlava a konec každé kosti jako průměr skupiny vrcholů. */
 export function joints(P) {

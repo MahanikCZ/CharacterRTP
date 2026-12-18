@@ -27,14 +27,17 @@ add('base', V0.astype(np.float32)); add('quads', np.array(bodyF, np.uint16))
 names = sorted(os.path.basename(p)[:-10] for p in glob.glob(R + '/targets/macrodetails/*.target.gz'))
 names = [n for n in names if n.startswith(('universal-', 'african-', 'asian-', 'caucasian-'))]
 names += sorted('breast/' + os.path.basename(p)[:-10] for p in glob.glob(R + '/targets/breast/*.target.gz'))
+# místní tvary trupu: zadek, boky, pas, břicho
+for d in ['buttocks', 'hip', 'stomach']:
+  names += sorted(d + '/' + os.path.basename(p)[:-10] for p in glob.glob(R + f'/targets/{d}/*.target.gz'))
 tidx, tval, tstart, tnames = [], [], [0], []
 for n in names:
-  p = (R + '/targets/macrodetails/' + n if not n.startswith('breast/') else R + '/targets/' + n) + '.target.gz'
+  p = (R + '/targets/' + n if '/' in n else R + '/targets/macrodetails/' + n) + '.target.gz'
   rows = [l.split() for l in gzip.open(p, 'rt') if l.strip() and not l.startswith('#')]
   if not rows: continue
   a = np.array(rows, float)
   tidx.append(a[:, 0].astype(np.uint16)); tval.append(np.round(a[:, 1:4] * 100 / 0.01).astype(np.int16))
-  tstart.append(tstart[-1] + len(a)); tnames.append(n.replace('breast/', 'b:'))
+  tstart.append(tstart[-1] + len(a)); tnames.append('b:' + n[7:] if n.startswith('breast/') else ('l:' + n.split('/')[1] if '/' in n else n))
 add('t_idx', np.concatenate(tidx)); add('t_val', np.concatenate(tval), scale=0.01); add('t_start', np.array(tstart, np.uint32), names=tnames)
 print('targets', len(tnames), 'entries', tstart[-1])
 # rig (Mixamo naming), joints as vertex sets
