@@ -90,6 +90,7 @@ export function characterParts(lib) {
     }
     const m = new Mesh({ name: 'Telo', vertices: verts, faces: ch.faces, smooth: true });
     m.color = COLORS.skin[head.eth] ?? COLORS.skin.WHITE;
+    m.eth = head.eth;
     m.morphs = ch.skinMorphs.map(({ name, delta }) => ({ name, delta }));
     m.skin = { index: ch.skinIndex, weight: ch.skinWeight, bones };
     m.uv = ch.uvs; m.mats = ch.mats; m.matNames = ['Kuze_telo', 'Kuze_hlava'];

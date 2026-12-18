@@ -1,3 +1,4 @@
+import { SKIN_TONES, SKIN_STATES } from '../body/skintex.js';
 import { TIBIA } from '../bones/tibia.js';
 import { loftBone, sdfPart } from '../primitives.js';
 import { buildSpineNatural, spineNaturalLengthMm, SPINE_PROFILES } from '../bones/spine.js';
@@ -85,6 +86,7 @@ export const sections = [
   {
     id: 'body', name: 'Tělo (kůže)', props: [
       { key: 'chSkinView', label: 'Náhled kůže', type: 'select', store: 'lib', options: [
+        { value: 'textured', label: 'S texturou kůže' },
         { value: 'color', label: 'Jednou barvou' },
         { value: 'regions', label: 'Oblasti pro textury (nos, tváře, rty, víčka…)' }] },
       { key: 'gnBmi', label: 'Postava (BMI: 17 hubená, 22 normální, 30+ obézní)', unit: 'BMI', min: 16, max: 38, step: 0.5, store: 'lib' },
@@ -106,6 +108,19 @@ export const sections = [
       { key: 'chWaist', label: 'Pas: posazení (− níž, + výš)', unit: '×', min: -1, max: 1, step: 0.05, store: 'lib' },
       { key: 'chBelly', label: 'Břicho: vystouplé / těhotenství', unit: '×', min: -1, max: 1.3, step: 0.05, store: 'lib' },
       { key: 'chTone', label: 'Břicho: pevnost (− povislé, + ploché)', unit: '×', min: -1, max: 1, step: 0.05, store: 'lib' },
+    ],
+  },
+  {
+    id: 'skin', name: 'Kůže a textury', props: [
+      { key: 'skTone', label: 'Barva pleti', type: 'select', store: 'lib', options: SKIN_TONES },
+      { key: 'skToneFine', label: 'Doladění barvy (− světlejší, + tmavší)', unit: '×', min: -0.5, max: 0.5, step: 0.02, store: 'lib' },
+      { key: 'skBlood', label: 'Prokrvení (bledá ↔ růžová)', unit: '0–1', min: 0, max: 1, step: 0.05, store: 'lib' },
+      { key: 'skFreckles', label: 'Pihy', unit: '0–1', min: 0, max: 1, step: 0.02, store: 'lib' },
+      { key: 'skMoles', label: 'Znaménka', unit: '0–1', min: 0, max: 1, step: 0.05, store: 'lib' },
+      { key: 'skAgeSpots', label: 'Stařecké skvrny (přibývají s věkem po 40)', unit: '×', min: 0, max: 2, step: 0.1, store: 'lib' },
+      { key: 'skOil', label: 'Mastnost T-zóny (lesk čela a nosu)', unit: '0–1', min: 0, max: 1, step: 0.05, store: 'lib' },
+      { key: 'skState', label: 'Stav kůže', type: 'select', store: 'lib', options: Object.entries(SKIN_STATES).map(([value, v]) => ({ value, label: v.label })) },
+      { key: 'skStateAmt', label: 'Síla stavu', unit: '0–1', min: 0, max: 1, step: 0.05, store: 'lib' },
     ],
   },
   {

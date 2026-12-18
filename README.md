@@ -269,3 +269,9 @@ ramenní klouby o 2,5 cm vpředu (klíční kost mířila moc dozadu), lopatky o
 
 - Hlava GNM: model GNM Head od Googlu (https://github.com/google/GNM), licence Apache 2.0, viz `src/assets/GNM-LICENSE.txt`. Data `src/assets/gnm_head.bin` vyrábí `tools/face/gnm/build_asset.py`.
 - Tělo postavy: základní síť, tvarové cíle (pohlaví, věk, svaly, váha, prsa), kostra ve stylu Mixamo a váhy kůže z MakeHumanu / MPFB2 (https://github.com/makehumancommunity/mpfb2), licence CC0 1.0. Data `src/assets/mh_body.bin` vyrábí `tools/body/build_body_asset.py` (zdroj dat: balíček Anny od NAVER LABS, Apache 2.0; jeho data pro SMPL nepoužíváme). Míchání tvarů v `src/body/body.js` napodobuje MakeHuman a Anny, sešití krku s hlavou GNM je v `src/body/character.js`.
+
+### Kůže a textury
+
+Sekce „Kůže a textury“ vyrábí textury kůže přímo v editoru (`src/body/skintex.js`): barvu z množství pigmentu (melanin) a prokrvení podle oblastí obličeje, pihy, znaménka, stařecké skvrny, póry (normálová mapa) a lesk T-zóny (drsnost). Stavy (podrážděná, prochladlá, červenání, unavená, nemocná, zpocená) se do textury zapečou pro náhled. Mapy oblastí a šumů vyrábí `tools/face/gnm/build_skin_maps.py` a `build_skin_noise.py`.
+
+Export glTF postavy uloží vedle souboru i kůži pro Godot 4: `postava_kuze.gdshader`, `postava_kuze.gd` a `postava_kuze_oblasti_1..3.png`. Stačí nechat soubory ve stejné složce projektu a skript `postava_kuze.gd` přetáhnout na kořenový uzel postavy. V Inspektoru pak jde vybrat stav a jeho sílu (dá se i animovat), a shader přidá prosvítání světla kůží (Forward+).

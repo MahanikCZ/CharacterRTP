@@ -42,7 +42,8 @@ function exportScene(parts, name) {
     }
     let mat = part.color ? new THREE.MeshStandardMaterial({ name: `Material_${part.name}`, color: new THREE.Color(...part.color), roughness: 0.6 }) : material;
     // kůže: dva materiály (tělo, hlava), každý s vlastní texturou podle UV
-    if (part.uv && part.matNames) mat = part.matNames.map((n) => new THREE.MeshStandardMaterial({ name: n, color: new THREE.Color(...(part.color ?? [0.8, 0.6, 0.5])), roughness: 0.55 }));
+    if (part.skinMats) mat = part.skinMats;
+    else if (part.uv && part.matNames) mat = part.matNames.map((n) => new THREE.MeshStandardMaterial({ name: n, color: new THREE.Color(...(part.color ?? [0.8, 0.6, 0.5])), roughness: 0.55 }));
     let obj;
     if (part.skin && skeleton) {
       geo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(remap(part.skin.index, 4, Uint16Array), 4));
