@@ -269,7 +269,9 @@ ramenní klouby o 2,5 cm vpředu (klíční kost mířila moc dozadu), lopatky o
 
 Sekce „Kůže a textury“ vyrábí textury kůže přímo v editoru (`src/body/skintex.js`): barvu z množství pigmentu (melanin) a prokrvení podle oblastí obličeje, pihy, znaménka, stařecké skvrny, póry (normálová mapa) a lesk T-zóny (drsnost). Stavy (podrážděná, prochladlá, červenání, unavená, nemocná, zpocená) se do textury zapečou pro náhled. Mapy oblastí a šumů vyrábí `tools/face/gnm/build_skin_maps.py` a `build_skin_noise.py`.
 
-Export glTF postavy uloží vedle souboru i kůži pro Godot 4: `postava_kuze.gdshader`, `postava_kuze.gd` a `postava_kuze_oblasti_1..3.png`. Stačí nechat soubory ve stejné složce projektu a skript `postava_kuze.gd` přetáhnout na kořenový uzel postavy. V Inspektoru pak jde vybrat stav a jeho sílu (dá se i animovat), a shader přidá prosvítání světla kůží (Forward+).
+Vrásky věkem (čelo, kolem očí, kolem úst) jsou výškové mapy `src/assets/skin/head_wrinkles_1.png` z `tools/face/gnm/build_skin_wrinkles.py`: přibývají s věkem od 25 let a zapečou se do normálové mapy. Vrásky z mimiky (`head_wrinkles_2.png`: zdvižené obočí, zamračení, úsměv) se v editoru ukážou podle zvoleného výrazu a v Godotu je shader přimíchá sám podle tvarů výrazu postavy.
+
+Export glTF postavy uloží vedle souboru i kůži pro Godot 4: `postava_kuze.gdshader`, `postava_kuze.gd`, `postava_kuze_oblasti_1..3.png` a `postava_kuze_vrasky.png`. Stačí nechat soubory ve stejné složce projektu a skript `postava_kuze.gd` přetáhnout na kořenový uzel postavy. V Inspektoru pak jde vybrat stav a jeho sílu (dá se i animovat), a shader přidá prosvítání světla kůží (Forward+).
 
 ## Třetí strany
 
