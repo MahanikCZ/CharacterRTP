@@ -56,6 +56,7 @@ def curve(pts, step=0.25):
 # poloha každého texelu (mm)
 tris = np.concatenate([quads[:, [0, 1, 2]], quads[:, [0, 2, 3]]]); tuv = np.concatenate([quv[:, [0, 1, 2]], quv[:, [0, 2, 3]]])
 pos, cov = raster(tuv, V[tris], S2); pos = dilate(pos, cov, 6)
+
 P = pos.reshape(-1, 3)
 sel = np.where((P[:, 2] > 40) & (P[:, 1] > 170))[0]  # jen obličej
 Ps = P[sel]
@@ -140,10 +141,12 @@ SUB_Y, LIP_Y = 252.4, 239.6  # pod nosem (subnasale) a horní okraj rtu uprostř
 x, y = Ps[:, 0], Ps[:, 1]
 t = np.clip((y - LIP_Y) / (SUB_Y - LIP_Y), -0.3, 1.3)
 ss = lambda a, b, v: np.clip((v - a) / (b - a), 0, 1) ** 2 * (3 - 2 * np.clip((v - a) / (b - a), 0, 1))
-env = ss(0.06, 0.35, t) * (1 - ss(0.75, 1.0, t))  # nad rtem plynule mizí, do rtu nezasahuje * (Ps[:, 2] > 118) * (np.abs(x) < 12)
+lipv = np.where(M('upper_lip'))[0]
+dl = cKDTree(V[lipv]).query(Ps)[0]  # vzdálenost od okraje rtu (vrcholy rtu v síti)
+env = ss(2.5, 6.0, dl) * ss(-0.1, 0.1, t) * (1 - ss(0.6, 0.92, t)) * (1 - ss(9, 13, np.abs(x))) * ss(117, 123, Ps[:, 2])  # u rtu i u nosu plynule mizí, do rtu nezasahuje
 tc = np.clip(t, 0, 1); xc = 5.6 - 2.0 * tc  # sloupky se k nosu sbíhají
 # široký mělký žlábek mezi sloupky a měkké sloupky (ne ostré hrany)
-H = env * (0.45 * np.exp(-((np.abs(x) - xc) / 2.6) ** 2) - 0.55 * np.exp(-(x / (0.85 * xc)) ** 2))
+H = env * (0.35 * np.exp(-((np.abs(x) - xc) / 2.8) ** 2) - 0.45 * np.exp(-(x / (1.1 * xc)) ** 2))  # mělký, do U, bez ostrého dna
 img = np.zeros((S2 * S2, 3), np.float32); img[:, 0] = 0.5; img[sel, 0] = 0.5 + 0.5 * H
 save(img.reshape(S2, S2, 3), 'src/assets/skin/head_detail.png')
 print('head_detail hotovo')

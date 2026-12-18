@@ -19,9 +19,14 @@ SUB_Y, LIP_Y = 252.4, 239.6
 ss = lambda a, b, v: (lambda u: u * u * (3 - 2 * u))(np.clip((v - a) / (b - a), 0, 1))
 x, y, z = V[:, 0], V[:, 1], V[:, 2]
 t = (y - LIP_Y) / (SUB_Y - LIP_Y)
-env = ss(0.06, 0.35, t) * (1 - ss(0.75, 1.0, t))  # nad rtem plynule mizí, do rtu nezasahuje * (z > 118) * (np.abs(x) < 12) * skin
+# okraj rtu = vrcholy skupiny upper_lip v síti; žlábek mizí podle vzdálenosti od nich,
+# takže sleduje skutečný okraj rtu (u každého tvaru úst i při mimice, protože jde o stejné vrcholy)
+from scipy.spatial import cKDTree
+lip = np.where(np.asarray(g.vertex_group_mask('upper_lip')).astype(bool))[0]
+dl = cKDTree(V[lip]).query(V)[0]
+env = ss(2.5, 6.0, dl) * ss(-0.1, 0.1, t) * (1 - ss(0.6, 0.92, t)) * (1 - ss(9, 13, np.abs(x))) * ss(117, 123, z) * skin
 tc = np.clip(t, 0, 1); xc = 5.6 - 2.0 * tc
-H = env * (0.2 * np.exp(-((np.abs(x) - xc) / 2.8) ** 2) - 0.4 * np.exp(-(x / (0.9 * xc)) ** 2))
+H = env * (0.15 * np.exp(-((np.abs(x) - xc) / 3.0) ** 2) - 0.3 * np.exp(-(x / (1.15 * xc)) ** 2))
 idx = np.where(np.abs(H) > 0.02)[0]
 d = (N[idx] * H[idx, None]).round(4)
 json.dump({'idx': idx.tolist(), 'd': d.reshape(-1).tolist()}, open('src/assets/gnm_philtrum.json', 'w'))
