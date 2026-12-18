@@ -414,6 +414,10 @@ export const library = [
       { key: 'chBrDist', label: 'Ňadra: rozestup', unit: '×', min: -1, max: 1, step: 0.05, store: 'lib' },
       { key: 'chBrPoint', label: 'Ňadra: špičatost', unit: '×', min: -1, max: 1, step: 0.05, store: 'lib' },
       { key: 'chBrTrans', label: 'Ňadra: posun nahoru a dolů', unit: '×', min: -1, max: 1, step: 0.05, store: 'lib' },
+      { key: 'chBraLift', label: 'Podprsenka: zvednutí ňader', unit: '0–1', min: 0, max: 1, step: 0.05, store: 'lib' },
+      { key: 'chBraPush', label: 'Podprsenka: stažení k sobě (push-up)', unit: '0–1', min: 0, max: 1, step: 0.05, store: 'lib' },
+      { key: 'chBraView', label: 'Náhled ňader', type: 'select', store: 'lib', options: [
+        { value: 'off', label: 'Volně (bez podprsenky)' }, { value: 'on', label: 'V podprsence' }] },
       { key: 'gnPop', label: 'Populace (tvar lebky a těla)', type: 'select', store: 'lib', options: popOptions },
       { key: 'gnEth', label: 'Rysy měkkých tkání obličeje', type: 'select', store: 'lib', options: gnmEthOptions },
       ...GNM_FEATURES.map((f) => ({ key: f.key, label: f.label, unit: '×', min: -1.5, max: 1.5, step: 0.05, store: 'lib' })),

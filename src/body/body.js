@@ -88,7 +88,7 @@ export function bodyMesh(o = {}) {
   // místní úpravy prsou (jen u žen, plynule s pohlavím)
   for (const [k, v] of Object.entries(o.breast ?? {})) {
     if (!v) continue;
-    const pair = { 'breast-dist': ['decr', 'incr'], 'breast-point': ['decr', 'incr'], 'breast-trans': ['down', 'up'], 'breast-volume-vert': ['down', 'up'] }[k];
+    const pair = { 'breast-dist': ['decr', 'incr'], 'breast-point': ['decr', 'incr'], 'breast-trans': ['down', 'up'], 'breast-volume-vert': ['down', 'up'], 'nipple-point': ['decr', 'incr'] }[k];
     if (pair) add(`b:${k}-${v > 0 ? pair[1] : pair[0]}`, Math.abs(v) * (1 - gender));
   }
   return P;
@@ -147,3 +147,79 @@ function applyBone(x, p) {
 
 /** Čtyřúhelníky těla (bez pomocných těles kloubů). */
 export const bodyQuads = () => D.quads;
+
+// ---------- Podprsenka: ňadra zvednutá a stažená k sobě ----------
+let breastMask = null, adjCache = null;
+function adjacency() {
+  if (adjCache) return adjCache;
+  const a = Array.from({ length: D.V }, () => new Set());
+  for (let f = 0; f < D.quads.length; f += 4) for (let k = 0; k < 4; k++) { const u = D.quads[f + k], w = D.quads[f + (k + 1) % 4]; a[u].add(w); a[w].add(u); }
+  adjCache = a.map((x) => [...x]);
+  return adjCache;
+}
+/** Maska ňader 0–1 podle toho, jak moc vrcholem hýbe tvar „velký košíček“. */
+function maskOf() {
+  if (breastMask) return breastMask;
+  const m = new Float32Array(D.V), t = D.tByName.get('b:female-young-averagemuscle-averageweight-maxcup-averagefirmness');
+  let mx = 0;
+  for (let j = D.tStart[t]; j < D.tStart[t + 1]; j++) {
+    const a = Math.hypot(D.tVal[3 * j], D.tVal[3 * j + 1], D.tVal[3 * j + 2]) * D.tScale;
+    m[D.tIdx[j]] = a; mx = Math.max(mx, a);
+  }
+  for (let v = 0; v < D.V; v++) { const x = Math.min(1, m[v] / (0.6 * mx)); m[v] = x * x * (3 - 2 * x); }
+  breastMask = m;
+  return m;
+}
+const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+
+/**
+ * Posun vrcholů (mm), který z volných ňader udělá ňadra v podprsence:
+ * zvednutí (lift 0–1) a stažení k sobě (push 0–1). Část jsou tvary MakeHumanu
+ * (posun nahoru, rozestup, pevnost), zbytek vlastní úprava kolem každého ňadra.
+ * Vrací Float32Array D.V*3; s pohlavím (muž = 0) slábne.
+ */
+export function braDelta(o, lift = 0.6, push = 0.5) {
+  const fem = 1 - (o.gender ?? 1);
+  const out = new Float32Array(D.V * 3);
+  if (fem < 1e-3 || (lift <= 0 && push <= 0)) return out;
+  const br = { ...(o.breast ?? {}) };
+  br['breast-trans'] = clamp((br['breast-trans'] ?? 0) + 0.5 * lift, -1, 1);
+  br['breast-dist'] = clamp((br['breast-dist'] ?? 0) - 0.6 * push, -1, 1);
+  br['nipple-point'] = clamp((br['nipple-point'] ?? 0) - Math.max(lift, push), -1, 1); // látka bradavky zploští
+  const A = bodyMesh(o), B = bodyMesh({ ...o, breast: br, firmness: Math.max(o.firmness ?? 0.5, 0.5 + 0.5 * lift) });
+  const m = maskOf();
+  for (const side of [1, -1]) {
+    // střed a velikost ňadra
+    let w = 0; const c = [0, 0, 0];
+    for (let v = 0; v < D.V; v++) if (m[v] > 0 && B[3 * v] * side > 0) { const k = m[v] * m[v]; w += k; for (let i = 0; i < 3; i++) c[i] += k * B[3 * v + i]; }
+    if (!w) continue;
+    for (let i = 0; i < 3; i++) c[i] /= w;
+    let r2 = 0; for (let v = 0; v < D.V; v++) if (m[v] > 0 && B[3 * v] * side > 0) r2 += m[v] * m[v] * ((B[3 * v] - c[0]) ** 2 + (B[3 * v + 1] - c[1]) ** 2);
+    const R = Math.sqrt(r2 / w) * 1.6;
+    for (let v = 0; v < D.V; v++) {
+      const mv = m[v]; if (!mv || B[3 * v] * side < 0 || (B[3 * v] === 0 && side < 0)) continue;
+      const mid = clamp(Math.abs(B[3 * v]) / (0.35 * R), 0, 1); // u prostředku hrudi se vodorovně nehýbe
+      const rx = (B[3 * v] - c[0]) / R, ry = (B[3 * v + 1] - c[1]) / R;
+      const lower = clamp(-ry, 0, 1), upper = clamp(ry, 0, 1), outer = clamp(rx * side, -1, 1);
+      const dx = -side * push * 0.16 * R * mv * (1 + 0.6 * outer) * mid;
+      const dy = lift * 0.12 * R * mv * (1 + 0.8 * lower);
+      const dz = lift * 0.10 * R * mv * upper - lift * 0.05 * R * mv * lower;
+      out[3 * v] = fem * (B[3 * v] - A[3 * v] + dx);
+      out[3 * v + 1] = fem * (B[3 * v + 1] - A[3 * v + 1] + dy);
+      out[3 * v + 2] = fem * (B[3 * v + 2] - A[3 * v + 2] + dz);
+    }
+  }
+  // tvary MakeHumanu i mimo masku (okraje)
+  for (let v = 0; v < D.V; v++) if (!m[v]) for (let i = 0; i < 3; i++) out[3 * v + i] = fem * (B[3 * v + i] - A[3 * v + i]);
+  // vyhlazení posunu po povrchu (bez ostrých přechodů a lomů na okraji)
+  const adj = adjacency(), act = [];
+  for (let v = 0; v < D.V; v++) if (out[3 * v] || out[3 * v + 1] || out[3 * v + 2]) act.push(v);
+  const region = new Set(act); for (const v of act) for (const n of adj[v]) region.add(n);
+  const R2 = [...region];
+  for (let it = 0; it < 20; it++) {
+    const nx = new Float32Array(R2.length * 3);
+    R2.forEach((v, k) => { const ns = adj[v]; for (let i = 0; i < 3; i++) { let a = 0; for (const n of ns) a += out[3 * n + i]; nx[3 * k + i] = 0.5 * out[3 * v + i] + 0.5 * a / ns.length; } });
+    R2.forEach((v, k) => { for (let i = 0; i < 3; i++) out[3 * v + i] = nx[3 * k + i]; });
+  }
+  return out;
+}

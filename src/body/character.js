@@ -12,7 +12,7 @@
 //  4. vrcholy hlavy převezmou váhy kůže od nejbližších vrcholů těla; oči patří
 //     kostem očí, zuby, dásně a jazyk kosti hlavy.
 // Jednotky uvnitř: mm (osa Y nahoru, postava se dívá k +Z).
-import { bodyData, bodyMesh, joints, retarget } from './body.js';
+import { bodyData, bodyMesh, joints, retarget, braDelta } from './body.js';
 
 const KG = 18; // kruh hran hlavy GNM (počítáno od spodního okraje krku)
 const CHIN_GNM = 12342, CHIN_MH = 5225; // spodek brady uprostřed (pevná topologie obou sítí)
@@ -275,5 +275,12 @@ export function buildCharacter(o, head, topo) {
     }
   }
 
-  return { positions: pos, faces, nBody, gmap, skinIndex, skinWeight, bones, headOffset: t, eyes: { L: eyeL, R: eyeR }, scale: s, neckLoop: li, heightMm: Math.max(...pos.filter((_, j) => j % 3 === 1)) };
+  // ---- tvar „podprsenka“ (posun jen trupu, proto stačí měřítko) ----
+  const bra = new Float32Array(nAll * 3);
+  {
+    const d = braDelta(o, o.braLift ?? 0.6, o.braPush ?? 0.5);
+    for (let v = 0; v < D.V; v++) if (bmap[v] >= 0) for (let c = 0; c < 3; c++) bra[3 * bmap[v] + c] = d[3 * v + c] * s;
+  }
+
+  return { positions: pos, faces, nBody, bra, gmap, skinIndex, skinWeight, bones, headOffset: t, eyes: { L: eyeL, R: eyeR }, scale: s, neckLoop: li, heightMm: Math.max(...pos.filter((_, j) => j % 3 === 1)) };
 }

@@ -22,6 +22,7 @@ export function bmiToWeight(b) {
 export function bodyOptions(lib) {
   return {
     gender: lib.gnSex, age: lib.gnAge, muscle: lib.chMuscle, weight: bmiToWeight(lib.gnBmi), race: RACE[lib.gnPop] ?? RACE.eu,
+    braLift: lib.chBraLift, braPush: lib.chBraPush,
     heightMm: lib.chHeight * 10, legs: lib.chLegs, arms: lib.chArms, cup: lib.chCup, firmness: lib.chFirm,
     breast: { 'breast-dist': lib.chBrDist, 'breast-point': lib.chBrPoint, 'breast-trans': lib.chBrTrans, 'breast-volume-vert': lib.chBrVol },
   };
@@ -45,6 +46,8 @@ function characterFor(head, lib) {
       }
       if (any) ch.skinMorphs.push({ name, index: j, delta: d });
     });
+    // tvar pro oblečení: ňadra v podprsence (v Godotu 0 = volně, 1 = v podprsence)
+    if (ch.bra.some((x) => x)) ch.skinMorphs.push({ name: 'podprsenka', index: -1, delta: ch.bra.map((x) => x * MM) });
     m.set(key, ch);
     if (m.size > 4) m.delete(m.keys().next().value);
   }
@@ -77,6 +80,7 @@ export function characterParts(lib) {
   {
     const P = ch.positions, n = P.length / 3, verts = new Array(n);
     const act = active.map(([j, a]) => [ch.skinMorphs.find((m) => m.index === j), a]).filter(([m]) => m);
+    if (lib.chBraView === 'on') { const bm = ch.skinMorphs.find((m) => m.name === 'podprsenka'); if (bm) act.push([bm, 1]); }
     for (let i = 0; i < n; i++) {
       let x = P[3 * i] * MM, y = P[3 * i + 1] * MM, z = P[3 * i + 2] * MM;
       for (const [m, a] of act) { x += a * m.delta[3 * i]; y += a * m.delta[3 * i + 1]; z += a * m.delta[3 * i + 2]; }
@@ -136,5 +140,5 @@ export function characterInfo(lib) {
   return `${who}, výška ${(ch.heightMm / 10).toFixed(1)} cm, BMI ${lib.gnBmi}. Tělo z MakeHumanu (CC0), hlava GNM (Apache 2.0) ` +
     `napasovaná na lebku a sešitá v krku do jedné sítě kůže (${(ch.positions.length / 3).toLocaleString('cs-CZ')} vrcholů). ` +
     `Kostra: ${ch.bones.length} kostí (názvy jako Mixamo, navíc LeftEye a RightEye pro pohled očí). ` +
-    `Tvary mimiky a fonémy jsou v kůži i v ústech.`;
+    `Tvary mimiky a fonémy jsou v kůži i v ústech${ch.bra.some((x) => x) ? ', v kůži je navíc tvar „podprsenka“ (ňadra zvednutá a stažená k sobě, v Godotu zapneš podle oblečení)' : ''}.`;
 }
