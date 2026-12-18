@@ -94,3 +94,11 @@ button.action:hover { filter: brightness(1.1); }
 }
 #library-btn:hover { color: var(--ink); background: var(--line); }
 #library-btn.active { color: var(--accent); border-color: var(--accent); }
+
+/* chrup: vyndání jednotlivých zubů */
+.teeth { display: flex; flex-direction: column; gap: 3px; margin-top: 4px; }
+.teeth-row { display: grid; grid-template-columns: repeat(16, 1fr); gap: 2px; }
+.tooth { font-size: 10px; padding: 4px 0; border: 1px solid #4a505c; border-radius: 3px; background: #ece6d6; color: #222; cursor: pointer; }
+.tooth.gone { background: transparent; color: #888; text-decoration: line-through; }
+.teeth-row:first-child .tooth { border-bottom-width: 3px; }
+input[type="color"] { width: 100%; height: 30px; border: 1px solid #4a505c; background: transparent; }

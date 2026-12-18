@@ -57,6 +57,10 @@ export class Mesh {
 
   /** Převod na trojúhelníkovou geometrii pro Three.js (náhled i export glTF). */
   toBufferGeometry() {
+    // Síť s UV po rozích ploch (kůže postavy): vrchol se na švu UV zdvojí,
+    // normála zůstane společná (bez viditelného švu). Plochy se seřadí podle
+    // materiálu (this.mats) do skupin. this.splitMap: nový vrchol → původní.
+    if (this.uv) return this.uvGeometry();
     // Hladká síť: vrcholy se sdílí mezi plochami (indexovaná geometrie, menší soubor).
     if (this.smooth) {
       const g = new THREE.BufferGeometry();
@@ -84,6 +88,36 @@ export class Mesh {
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3));
     g.setIndex([...Array(pos.length / 3).keys()]); // aby šla spojit s hladkými částmi
+    g.computeBoundingBox();
+    g.computeBoundingSphere();
+    return g;
+  }
+
+  uvGeometry() {
+    const vn = this.vertexNormals(), key = new Map(), map = [], pos = [], nrm = [], uv = [];
+    const order = this.faces.map((_, i) => i);
+    const mats = this.mats ?? this.faces.map(() => 0);
+    order.sort((a, b) => mats[a] - mats[b]);
+    const idx = [], groups = [];
+    for (const fi of order) {
+      const f = this.faces[fi], fu = this.uv[fi];
+      const ids = f.map((v, k) => {
+        const u = fu[k], kk = `${v}|${u[0].toFixed(5)}|${u[1].toFixed(5)}`;
+        let n = key.get(kk);
+        if (n === undefined) { n = map.length; key.set(kk, n); map.push(v); pos.push(...this.vertices[v]); nrm.push(...vn[v]); uv.push(u[0], u[1]); }
+        return n;
+      });
+      const m = mats[fi];
+      if (!groups.length || groups[groups.length - 1].m !== m) groups.push({ m, start: idx.length, count: 0 });
+      for (let i = 1; i < ids.length - 1; i++) { idx.push(ids[0], ids[i], ids[i + 1]); groups[groups.length - 1].count += 3; }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    g.setIndex(idx);
+    for (const gr of groups) g.addGroup(gr.start, gr.count, gr.m);
+    this.splitMap = Int32Array.from(map);
     g.computeBoundingBox();
     g.computeBoundingSphere();
     return g;

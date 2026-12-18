@@ -20,3 +20,15 @@ export async function saveFile(bytes, fileName, filterName, ext) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
   return fileName;
 }
+
+/** Uloží další soubor vedle už uloženého (např. shader vedle postavy). */
+export async function saveBeside(mainPath, fileName, bytes) {
+  if (inTauri) {
+    const { invoke } = await import('@tauri-apps/api/core');
+    const dir = mainPath.replace(/[\\/][^\\/]*$/, '');
+    const sep = mainPath.includes('\\') ? '\\' : '/';
+    await invoke('save_file', { path: `${dir}${sep}${fileName}`, data: Array.from(bytes) });
+    return;
+  }
+  await saveFile(bytes, fileName, '', '');
+}

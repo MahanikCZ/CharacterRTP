@@ -8,12 +8,31 @@ import { sectionAt, radiusAt } from './loft.js';
 import { PRESETS, rangeFor } from './anatomy.js';
 import { buildSkeleton } from './skeleton.js';
 import { toGLB, toGLTF, toOBJ } from './export.js';
-import { saveFile } from './save.js';
+import { saveFile, saveBeside } from './save.js';
+import godotShader from './godot/postava_kuze.gdshader?raw';
+import godotScript from './godot/postava_kuze.gd?raw';
+import headRegion1 from './assets/skin/head_regions_1.png?url';
+import headRegion2 from './assets/skin/head_regions_2.png?url';
+import headRegion3 from './assets/skin/head_regions_3.png?url';
+import headWrinkles2 from './assets/skin/head_wrinkles_2.png?url';
 import { Mesh } from './mesh.js';
 import RemeshWorker from './remesh.worker.js?worker&inline';
 import { setSkullData } from './bones/skull.js';
 import skullBinUrl from './assets/skull.bin?inline';
 import skullLandmarks from './assets/skull_landmarks.json';
+import FaceWorker from './face/face.worker.js?worker&inline';
+import { setFaceRequester, storeFace, faceFailed } from './face/parts.js';
+import GnmWorker from './face/gnm.worker.js?worker&inline';
+import gnmBinUrl from './assets/gnm_head.bin?url';
+import { setGnmRequester, setGnmTopology, storeGnm, gnmFailed, GNM_FEATURE_DEFAULTS } from './face/gnmparts.js';
+import mhBodyUrl from './assets/mh_body.bin?url';
+import gnmUvUrl from './assets/gnm_uv.bin?url';
+import handUvUrl from './assets/hand_uv.bin?url';
+import { setGnmUV, setHandUV } from './body/character.js';
+import { regionMaterials } from './body/skinpreview.js';
+import { skinMaterials, skinMapsReady, SKIN_STATES, EXPR_WRINKLES } from './body/skintex.js';
+import { setBodyData } from './body/body.js';
+import { setBodyLoader, characterParts } from './body/charparts.js';
 
 // Lebka: binární data jsou vložená přímo v kódu (base64), takže fungují
 // v aplikaci i v náhledu bez stahování souborů.
@@ -25,11 +44,14 @@ import skullLandmarks from './assets/skull_landmarks.json';
 
 // ---------- Stav aplikace ----------
 const state = {
-  selected: 'global', preset: 'male', pose: 'T', tibia: 'organic', skullPop: 'eu', values: {},
+  selected: 'global', preset: 'male', show: 'skeleton', pose: 'T', tibia: 'organic', skullPop: 'eu', values: {},
   // Nastavení retopologie a exportu (nemění se s presetem).
   // Knihovna procedurálních modelů (ikona knížky).
   lib: { open: false, item: 'tibia', lengthCm: 42.3, thick: 1, side: 'L', rings: 'on', level: 12, profile: 'male', jawDeg: 0, marks: 'on',
-    skSex: 1, skAge: 25, skPop: 'eu', skBrow: 0, skChin: 0, skJaw: 0 },
+    skSex: 1, skAge: 25, skPop: 'eu', skBrow: 0, skChin: 0, skJaw: 0,
+    fcSex: 1, fcAge: 30, fcBmi: 23, fcPop: 'eu', fcView: 'skin',
+    gnSex: 1, gnAge: 30, gnBmi: 23, gnPop: 'eu', gnEth: 'auto', gnPhiltrum: 1, ...GNM_FEATURE_DEFAULTS, gnExpr: 'none', gnExprAmt: 100, gnView: 'skin', gnIris: '#5a7a95', gnPupil: 0, gnMissing: [],
+    chHeight: 178, chMuscle: 0.5, chLegs: 1, chArms: 1, chCup: 0.5, chFirm: 0.5, chBrVol: 0, chBrDist: 0, chBrPoint: 0, chBrTrans: 0, chBraLift: 0.6, chBraPush: 0.5, chBraView: 'off', chSkinView: 'textured', skTone: 'auto', skToneFine: 0, skBlood: 0.5, skFreckles: 0.1, skMoles: 0.3, skAgeSpots: 1, skOil: 0.5, skState: 'fresh', skStateAmt: 1, skWrinkles: 1, skWrFore: 1, skWrEyes: 1, skWrMouth: 1, skWrHands: 1, chButt: 0, chHipW: 0, chHipD: 0, chHipH: 0, chWaist: 0, chBelly: 0, chTone: 0 },
   exp: { view: 'parts', wire: 'on', cellMm: 5, blendCm: 1, content: 'mesh', format: 'glb' },
 };
 function loadPreset(id) {
@@ -67,14 +89,26 @@ scene.add(grid);
 
 // polygonOffset: hrany kvádrů se nekreslí přerušovaně přes plochy.
 const material = new THREE.MeshStandardMaterial({
-  color: 0xc9ced8, roughness: 0.55, metalness: 0, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1,
+  color: 0xffffff, vertexColors: true, roughness: 0.55, metalness: 0, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1,
 });
+const DEFAULT_COLOR = new THREE.Color(0xc9ced8);
+/** Geometrie dílu s barvou ve vrcholech (díly bez barvy jsou šedé). */
+function coloredGeometry(p) {
+  const g = p.toBufferGeometry();
+  if (g.attributes.uv) { g.deleteAttribute('uv'); g.clearGroups(); } // náhled jednou barvou (spojí se s ostatními díly)
+  const n = g.attributes.position.count, c = new Float32Array(n * 3);
+  const [r, gg, b] = p.color ?? [DEFAULT_COLOR.r, DEFAULT_COLOR.g, DEFAULT_COLOR.b];
+  for (let i = 0; i < n; i++) { c[3 * i] = r; c[3 * i + 1] = gg; c[3 * i + 2] = b; }
+  g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3));
+  return g;
+}
 const view = new THREE.Mesh(new THREE.BufferGeometry(), material);
 const edgeMaterial = new THREE.LineBasicMaterial({ color: 0x1a1c20 });
 // Hrany sítě: jemné, aby z dálky nezačernily celé tělo.
 const wireMaterial = new THREE.LineBasicMaterial({ color: 0x3a3f4a, transparent: true, opacity: 0.25, depthWrite: false });
 const edges = new THREE.LineSegments(new THREE.BufferGeometry(), edgeMaterial);
-scene.add(view, edges);
+const texView = new THREE.Mesh(new THREE.BufferGeometry(), material);
+scene.add(view, edges, texView);
 const bounds = new THREE.Box3();
 // Obrysy průřezů v knihovně (kreslí se přes model, aby byly vidět i uvnitř).
 const rings = new THREE.LineSegments(new THREE.BufferGeometry(),
@@ -101,31 +135,80 @@ let version = 0; // zvyšuje se při každé změně postavy
 let remeshed = null; // { version, key, mesh } poslední spočtená síť
 
 const libModel = () => library.find((m) => m.id === state.lib.item);
+/** Hlavní panel ukazuje kůži (tělo + hlava GNM) místo kostry z primitiv. */
+const skinMode = () => !state.lib.open && state.show === 'skin';
+/** Nastavení kůže: výška, pohlaví, věk a populace z kostry, zbytek z posuvníků těla a obličeje. */
+function skinSettings() {
+  const v = state.values, d = PRESETS[state.preset].values;
+  return {
+    ...state.lib, gnSex: v.skullSex, gnAge: Math.max(18, Math.round(v.skullAge)), gnPop: state.skullPop,
+    chHeight: v.heightCm, chLegs: v.hipHeight / d.hipHeight, chArms: (v.upperArm + v.forearm) / (d.upperArm + d.forearm),
+  };
+}
+/** Má se vlastní síť (ne retopologie) ukazovat a exportovat? */
+const ownMeshMode = () => (state.lib.open && libModel().ownMesh) || skinMode();
 
 function rebuild() {
+  const wasEmpty = currentParts.length === 0;
   if (state.lib.open) {
     // Knihovna: jen jeden procedurální model, stojí svisle nad mřížkou.
     currentParts = libModel().build(state.lib);
+  } else if (skinMode()) {
+    currentParts = characterParts(skinSettings()).parts;
   } else {
     currentParts = buildSkeleton(state.preset, state.pose, state.values, { tibia: state.tibia, skullPop: state.skullPop });
   }
   version++;
-  if (state.exp.view === 'mesh') requestRemesh();
+  if (state.exp.view === 'mesh' && !ownMeshMode()) requestRemesh();
   display();
+  if (wasEmpty && currentParts.length) frameModel(); // postava se dopočítala až teď
+}
+
+/** Nastavení generátoru kůže z posuvníků (stejné pro náhled i export). */
+function skinTexOptions(part, forExport = false) {
+  const L = state.lib, preset = SKIN_STATES[L.skState]?.s ?? {};
+  const st = {}; for (const k in preset) st[k] = preset[k] * L.skStateAmt;
+  // vrásky z mimiky: v náhledu podle zvoleného výrazu, do exportu ne (Godot je přidá sám podle tvaru výrazu)
+  const ew = forExport ? {} : EXPR_WRINKLES[L.gnExpr] ?? {}, expr = {};
+  for (const k in ew) expr[k] = ew[k] * (L.gnExprAmt / 100);
+  return {
+    tone: L.skTone, toneFine: L.skToneFine, blood: L.skBlood, freckles: L.skFreckles, moles: L.skMoles, ageSpots: L.skAgeSpots, oil: L.skOil,
+    age: Math.max(18, state.values.skullAge), eth: part?.eth ?? 'WHITE', state: st,
+    philtrum: L.gnPhiltrum, wrinkles: L.skWrinkles, wrFore: L.skWrFore, wrEyes: L.skWrEyes, wrMouth: L.skWrMouth, wrHands: L.skWrHands, expr,
+  };
+}
+/** Materiály s vygenerovanými texturami kůže (null, dokud se mapy načítají). */
+function skinTexMaterials(part, now = false) {
+  if (!skinMapsReady(() => display())) return null;
+  return skinMaterials(skinTexOptions(part, now), () => display(), now);
 }
 
 /** Překreslí náhled: kostru z primitiv, nebo spojené tělo (síť čtyřúhelníků). */
 function display() {
   // Síť ukážeme jen pokud patří ke stejnému režimu (postava / knihovna).
-  const showMesh = state.exp.view === 'mesh' && remeshed && remeshed.lib === state.lib.open;
-  const parts = showMesh ? [remeshed.mesh] : currentParts;
+  const showMesh = state.exp.view === 'mesh' && remeshed && remeshed.lib === state.lib.open && !ownMeshMode();
+  // viewMesh: díl se v náhledu ukáže jinak (null = skrytý), exportuje se celý.
+  let parts = showMesh ? [remeshed.mesh] : currentParts.map((p) => (p.viewMesh === undefined ? p : p.viewMesh)).filter(Boolean);
+  // kůže s mapami oblastí: zvláštní síť s texturami (zbytek se slije jako dřív)
+  texView.geometry.dispose();
+  texView.geometry = new THREE.BufferGeometry();
+  const sv = state.lib.chSkinView;
+  const textured = skinMode() && (sv === 'regions' || sv === 'textured') ? parts.find((p) => p.uv) : null;
+  const rm = !textured ? null : sv === 'regions' ? regionMaterials(() => display()) : skinTexMaterials(textured);
+  if (textured && rm) {
+    texView.geometry = textured.toBufferGeometry();
+    texView.material = rm;
+    parts = parts.filter((p) => p !== textured);
+  }
+  texView.visible = !!(textured && rm);
   view.geometry.dispose();
   edges.geometry.dispose();
-  view.geometry = mergeGeometries(parts.map((p) => p.toBufferGeometry()));
+  view.geometry = parts.length ? mergeGeometries(parts.map(coloredGeometry)) : new THREE.BufferGeometry();
   // Hrany: u kostry jen u kvádrů, u sítě všechny (aby byly vidět čtyřúhelníky).
-  const lined = showMesh ? (state.exp.wire === 'on' ? parts : []) : parts.filter((p) => !p.smooth);
+  const own = ownMeshMode(); // hlava s obličejem: vlastní síť čtyřúhelníků
+  const lined = showMesh || own ? (state.exp.wire === 'on' ? parts.filter((p) => !p.helper) : []) : parts.filter((p) => !p.smooth);
   edges.geometry = lined.length ? mergeGeometries(lined.map((p) => p.toEdgesGeometry())) : new THREE.BufferGeometry();
-  edges.material = showMesh ? wireMaterial : edgeMaterial;
+  edges.material = showMesh || own ? wireMaterial : edgeMaterial;
   rings.geometry.dispose();
   rings.geometry = new THREE.BufferGeometry();
   if (state.lib.open && libModel().rings && state.lib.rings === 'on') {
@@ -134,6 +217,8 @@ function display() {
   }
   view.geometry.computeBoundingBox();
   bounds.copy(view.geometry.boundingBox);
+  if (texView.visible) { texView.geometry.computeBoundingBox(); bounds.union(texView.geometry.boundingBox); }
+  if (bounds.isEmpty()) bounds.set(new THREE.Vector3(-0.3, 0, -0.3), new THREE.Vector3(0.3, 1.8, 0.3)); // model se ještě počítá
   grid.position.y = bounds.min.y - 0.001;
 
   const size = bounds.getSize(new THREE.Vector3());
@@ -170,6 +255,7 @@ function infoText() {
 
 /** Spočítá síť pro aktuální postavu. Vrací Promise s výsledkem. */
 function computeRemesh() {
+  if (ownMeshMode()) return Promise.reject(new Error('Kůže má vlastní síť, retopologie se nepočítá.'));
   if (isFresh()) return Promise.resolve(remeshed);
   if (job && job.version === version && job.key === remeshKey()) return job.promise;
   return new Promise((resolve, reject) => {
@@ -308,6 +394,42 @@ function renderProps() {
       continue;
     }
 
+    if (p.type === 'color') {
+      wrap.innerHTML = '<label><span></span></label><input type="color" />';
+      wrap.querySelector('label span').textContent = p.label;
+      const inp = wrap.querySelector('input');
+      inp.setAttribute('aria-label', p.label);
+      inp.value = store[p.key];
+      inp.addEventListener('input', () => { store[p.key] = inp.value; rebuild(); });
+      continue;
+    }
+    if (p.type === 'teeth') {
+      // chrup: tlačítko na každý zub, vyndaný zub je přeškrtnutý
+      wrap.innerHTML = '<label><span></span></label><div class="teeth"></div>';
+      wrap.querySelector('label span').textContent = p.label;
+      const box = wrap.querySelector('.teeth');
+      for (const row of p.rows) {
+        const r = document.createElement('div');
+        r.className = 'teeth-row';
+        for (const n of row) {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'tooth';
+          b.textContent = n;
+          b.title = `Zub ${n}`;
+          const sync = () => { const gone = store[p.key].includes(n); b.classList.toggle('gone', gone); b.setAttribute('aria-pressed', gone); };
+          b.addEventListener('click', () => {
+            store[p.key] = store[p.key].includes(n) ? store[p.key].filter((x) => x !== n) : [...store[p.key], n];
+            sync();
+            rebuild();
+          });
+          sync();
+          r.append(b);
+        }
+        box.append(r);
+      }
+      continue;
+    }
     if (p.type === 'select') {
       wrap.innerHTML = '<label><span></span></label><select></select>';
       wrap.querySelector('label span').textContent = p.label;
@@ -320,6 +442,7 @@ function renderProps() {
       sel.value = store[p.key];
       sel.addEventListener('change', () => {
         if (p.key === 'preset') { loadPreset(sel.value); renderProps(); } else store[p.key] = p.number ? Number(sel.value) : sel.value;
+        if (p.key === 'show') state.exp.wire = sel.value === 'skin' ? 'off' : 'on'; // hustá síť kůže by s hranami zčernala
         if (p.store === 'lib') { rebuild(); if (p.key === 'level') frameModel(); return; }
         if (p.store === 'exp') {
           if (p.key === 'view' && sel.value === 'mesh') computeRemesh().catch(() => {});
@@ -400,16 +523,33 @@ async function runExport(format) {
     // V knihovně se exportuje jen prohlížený model pod svým názvem.
     const label = state.lib.open ? (currentParts.length === 1 ? currentParts[0].name : libModel().name.split(' ')[0].normalize('NFD').replace(/[\u0300-\u036f]/g, '')) : 'Postava';
     let parts = currentParts.filter((p) => !p.helper); // kontrolní body se neexportují
-    if (state.exp.content === 'mesh') {
+    if (ownMeshMode() && !parts.some((p) => p.name === 'Hlava' || p.name === 'Telo')) {
+      say('Obličej se ještě počítá, zkus export za chvíli.');
+      return;
+    }
+    if (state.exp.content === 'mesh' && !ownMeshMode()) {
       const mesh = (await computeRemesh()).mesh;
       mesh.name = label;
       parts = [mesh];
     }
+    // kůže: textury (barva, lesk, póry) do materiálů Kuze_telo a Kuze_hlava
+    const skinPart = ownMeshMode() ? parts.find((p) => p.uv && p.matNames) : null;
+    if (skinPart) skinPart.skinMats = skinTexMaterials(skinPart, true);
     const ex = exporters[format];
     const bytes = await ex.fn(parts, label);
     const file = state.lib.open ? (state.lib.item === 'obratel' ? label.toLowerCase() : state.lib.item) : 'postava';
     const where = await saveFile(bytes, `${file}.${format}`, ex.label, format);
-    if (where) say(`Uloženo: ${where}`);
+    // kůže pro Godot: shader se stavy, skript a mapy oblastí obličeje vedle postavy
+    if (where && skinPart?.skinMats && format !== 'obj') {
+      const enc = new TextEncoder();
+      await saveBeside(where, 'postava_kuze.gdshader', enc.encode(godotShader));
+      await saveBeside(where, 'postava_kuze.gd', enc.encode(godotScript));
+      for (const [i, url] of [headRegion1, headRegion2, headRegion3].entries()) {
+        await saveBeside(where, `postava_kuze_oblasti_${i + 1}.png`, new Uint8Array(await (await fetch(url)).arrayBuffer()));
+      }
+      await saveBeside(where, 'postava_kuze_vrasky.png', new Uint8Array(await (await fetch(headWrinkles2)).arrayBuffer()));
+      say(`Uloženo: ${where} (+ kůže pro Godot: postava_kuze.gd, shader a mapy oblastí)`);
+    } else if (where) say(`Uloženo: ${where}`);
   } catch (err) {
     console.error(err);
     say(`Export selhal: ${err?.message ?? err}`);
@@ -482,6 +622,71 @@ for (const sp of document.querySelectorAll('.splitter')) {
   };
   for (const pw of pool) pw.onmessage = onFine;
 }
+
+// ---------- Obličej z lebky na pozadí ----------
+// Počítá se vždy jen jeden obličej; při tažení posuvníku se mezitím
+// nahromaděné požadavky zahodí a spočítá se až ten poslední.
+{
+  let fw = null, busy = false, queued = null;
+  const run = ({ key, G, opts }) => {
+    fw ??= new FaceWorker();
+    busy = true;
+    fw.onmessage = (e) => {
+      const { key: k, face, error } = e.data;
+      busy = false;
+      if (error) { faceFailed(k); say(`Obličej se nepovedl: ${error}`); } else storeFace(k, face);
+      if (queued) { const q = queued; queued = null; run(q); }
+      if (!error && state.lib.open && libModel().ownMesh) { rebuild(); say(queued || busy ? 'Počítám obličej z lebky…' : 'Obličej je hotový'); }
+    };
+    say('Počítám obličej z lebky…');
+    fw.postMessage({ key, G, opts });
+  };
+  setFaceRequester((key, G, opts) => {
+    if (!busy) { run({ key, G, opts }); return; }
+    if (queued) faceFailed(queued.key); // zastaralý požadavek
+    queued = { key, G, opts };
+  });
+}
+
+// ---------- Hlava GNM na pozadí ----------
+// Data modelu (asi 30 MB) načte Worker sám; napasování na lebku trvá asi sekundu.
+{
+  let gw = null, busy = false, queued = null;
+  const ensure = () => {
+    if (gw) return gw;
+    gw = new GnmWorker();
+    gw.postMessage({ type: 'init', url: new URL(gnmBinUrl, location.href).href });
+    return gw;
+  };
+  const run = ({ key, G, opts }) => {
+    ensure();
+    busy = true;
+    gw.onmessage = (e) => {
+      const d = e.data;
+      if (d.type === 'topology') { setGnmTopology(d.topology, d.presets); return; }
+      busy = false;
+      if (d.type === 'error') { gnmFailed(d.key); say(`Hlava GNM se nepovedla: ${d.error}`); } else storeGnm(d.key, d.head);
+      if (queued) { const q = queued; queued = null; run(q); }
+      if (d.type !== 'error' && ((state.lib.open && libModel().id === 'gnm') || skinMode())) { rebuild(); say(queued || busy ? 'Napasovávám hlavu na lebku…' : 'Hlava je hotová'); }
+    };
+    say('Napasovávám hlavu na lebku…');
+    gw.postMessage({ type: 'fit', key, G, opts });
+  };
+  setGnmRequester((key, G, opts) => {
+    if (!busy) { run({ key, G, opts }); return; }
+    if (queued) gnmFailed(queued.key);
+    queued = { key, G, opts };
+  });
+}
+
+// ---------- Data těla (MakeHuman, asi 9 MB) se načtou, až je postava potřeba ----------
+setBodyLoader(() => {
+  say('Načítám data těla…');
+  const get = (url, what) => fetch(new URL(url, location.href).href).then((r) => { if (!r.ok) throw new Error(`${what}: ${r.status}`); return r.arrayBuffer(); });
+  Promise.all([get(mhBodyUrl, 'data těla'), get(gnmUvUrl, 'UV hlavy'), get(handUvUrl, 'UV rukou')])
+    .then(([b, uv, huv]) => { setGnmUV(uv); setHandUV(huv); setBodyData(b); if (skinMode()) { rebuild(); frameModel(); } say('Data těla načtena'); })
+    .catch((e) => say(`Data těla se nenačetla: ${e.message}`));
+});
 
 // ---------- Start ----------
 renderSectionList();
