@@ -140,10 +140,10 @@ SUB_Y, LIP_Y = 252.4, 239.6  # pod nosem (subnasale) a horní okraj rtu uprostř
 x, y = Ps[:, 0], Ps[:, 1]
 t = np.clip((y - LIP_Y) / (SUB_Y - LIP_Y), -0.3, 1.3)
 ss = lambda a, b, v: np.clip((v - a) / (b - a), 0, 1) ** 2 * (3 - 2 * np.clip((v - a) / (b - a), 0, 1))
-env = ss(-0.12, 0.12, t) * (1 - ss(0.78, 1.05, t)) * (Ps[:, 2] > 118) * (np.abs(x) < 12)
+env = ss(0.06, 0.35, t) * (1 - ss(0.75, 1.0, t))  # nad rtem plynule mizí, do rtu nezasahuje * (Ps[:, 2] > 118) * (np.abs(x) < 12)
 tc = np.clip(t, 0, 1); xc = 5.6 - 2.0 * tc  # sloupky se k nosu sbíhají
 # široký mělký žlábek mezi sloupky a měkké sloupky (ne ostré hrany)
-H = env * (0.55 * np.exp(-((np.abs(x) - xc) / 2.3) ** 2) - 0.7 * np.exp(-(x / (0.8 * xc)) ** 2))
+H = env * (0.45 * np.exp(-((np.abs(x) - xc) / 2.6) ** 2) - 0.55 * np.exp(-(x / (0.85 * xc)) ** 2))
 img = np.zeros((S2 * S2, 3), np.float32); img[:, 0] = 0.5; img[sel, 0] = 0.5 + 0.5 * H
 save(img.reshape(S2, S2, 3), 'src/assets/skin/head_detail.png')
 print('head_detail hotovo')

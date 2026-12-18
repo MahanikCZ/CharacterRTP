@@ -30,7 +30,7 @@ const MSAT = 1.15, MGREY = 1.05;
 /** Hloubka vrásek ve výškové mapě (póry mají kolem 0,8); stejná hodnota je v shaderu pro Godot. */
 export const WRINKLE_DEPTH = 5;
 /** Hloubka žlábku pod nosem (filtrum) ve výškové mapě. */
-const PHILTRUM_DEPTH = 5;
+const PHILTRUM_DEPTH = 3.5;
 const SD = [0.22, 0.42, 0.18];
 const CAROTENE = [1, 0.985, 0.88]; // žlutavý nádech (karoten, bilirubin), bez něj je kůže moc růžová    // odkysličená krev (namodralé kruhy pod očima, modřiny)
 
